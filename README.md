@@ -17,7 +17,10 @@ tuxdroid-revival/
 │   └── Lancer Tux.bat        double-cliquer ici pour l'ouvrir
 ├── scaytux-correctifs/
 │   ├── TuxDroid.java         rotation corrigée (un seul ordre, avec vitesse)
-│   └── Command.java          ordre de rotation complet : angle + vitesse
+│   ├── Command.java          ordre de rotation complet : angle + vitesse
+│   └── ServeurTux.java       connexion permanente pour les chorégraphies
+├── studio/
+│   └── tux-attitunes-studio.html   éditeur visuel de chorégraphies (dans le navigateur)
 └── choregraphies/
     └── noel.txt              exemple de chorégraphie de Noël
 ```
@@ -37,12 +40,41 @@ tuxdroid-revival/
 2. Si Windows bloque les fichiers téléchargés : clic droit → **Propriétés** → cocher **Débloquer**.
 3. **Correction de casse** : dans `src\main\java\com\kowalski7cc\jtuxdriver`, le fichier `Tuxdroid.java` doit s'appeler `TuxDroid.java` (D majuscule). Windows ignore un changement de majuscule seul : renommez d'abord en `temp.java`, puis en `TuxDroid.java`.
 
-### 2. Correctif de la rotation
+### Pièges si vous téléchargez ScayTux en ZIP (bouton « Download ZIP »)
+
+Ces problèmes m'ont bloqué en réinstallant ScayTux à partir du ZIP de GitHub. Les commandes sont à taper dans **PowerShell**.
+
+1. **Windows bloque les fichiers téléchargés.** Débloquez le ZIP avant de l'extraire (clic droit → Propriétés → Débloquer), ou débloquez tout le dossier après coup :
+   ```powershell
+   cd C:\Users\VOUS\Documents\ScayTux-master
+   Get-ChildItem -Recurse | Unblock-File
+   ```
+2. **Un dossier dans un dossier.** L'extraction crée parfois `ScayTux-master\ScayTux-master`. Placez-vous dans le dossier qui contient vraiment `START_WINDOWS.bat`. Pour le retrouver :
+   ```powershell
+   Get-ChildItem -Recurse -Filter "START_WINDOWS.bat" | Select-Object -ExpandProperty FullName
+   ```
+3. **Le script se ferme aussitôt ou affiche « 'dy' n'est pas reconnu... ».** Le fichier `START_WINDOWS.bat` a des fins de ligne au format Linux. Convertissez-le au format Windows :
+   ```powershell
+   $f = "C:\Users\VOUS\Documents\ScayTux-master\START_WINDOWS.bat"
+   $t = [IO.File]::ReadAllText($f) -replace "`r?`n", "`r`n"
+   [IO.File]::WriteAllText($f, $t, (New-Object Text.UTF8Encoding($false)))
+   ```
+4. **La majuscule de TuxDroid.java.** Supprimez d'abord le fichier d'origine `Tuxdroid.java` (d minuscule), *puis* copiez le `TuxDroid.java` corrigé. Si vous copiez par-dessus, Windows garde l'ancien nom en minuscule et la compilation échoue.
+5. **Pour voir les messages d'erreur**, lancez le script depuis PowerShell plutôt que par double-clic : la fenêtre reste ouverte.
+   ```powershell
+   cd C:\Users\VOUS\Documents\ScayTux-master
+   .\START_WINDOWS.bat
+   ```
+
+Remplacez `VOUS` par votre nom d'utilisateur Windows.
+
+### 2. Correctifs et ajout pour ScayTux
 
 1. Dans `src\main\java\com\kowalski7cc\jtuxdriver`, gardez une copie des fichiers d'origine (`TuxDroid.java.original`, `Command.java.original`).
-2. Copiez-y `TuxDroid.java` et `Command.java` du dossier `scaytux-correctifs`.
-3. Supprimez le dossier `target` de ScayTux.
-4. Lancez `START_WINDOWS.bat` : ScayTux se recompile avec le correctif.
+2. Copiez-y `TuxDroid.java` et `Command.java` du dossier `scaytux-correctifs` (correctif de la rotation).
+3. Copiez `ServeurTux.java` dans le sous-dossier `cli` (`src\main\java\com\kowalski7cc\jtuxdriver\cli`). C'est une connexion permanente avec le poisson, utilisée par les chorégraphies pour que les mouvements partent sans délai.
+4. Supprimez le dossier `target` de ScayTux.
+5. Lancez `START_WINDOWS.bat` : ScayTux se recompile avec ces fichiers.
 
 ### 3. Télécommande
 
@@ -76,9 +108,24 @@ Un fichier texte, une ligne par moment : `temps (secondes)  action  paramètres`
 | `bec` | `10 bec bavarder 4` | `ouvrir`, `fermer`, `bavarder N` |
 | `lumiere` | `8 lumiere deux 255` | `gauche`, `droit`, `deux` + intensité 0–255 |
 | `animation` | `12 animation 14` | animation ScayTux n°14 |
+| `son` | `2 son wavs\jingle.wav` | joue un son en plus de la musique |
 | `fin` | `23 fin` | arrête la musique |
 
-Le réglage **« Avance des mouvements »** (0,6 s par défaut) envoie les mouvements un peu en avance, car chaque commande met environ une demi-seconde à atteindre Tux.
+Pendant une chorégraphie, la télécommande garde une **connexion permanente** avec Tux (`ServeurTux`), pour que les mouvements restent synchronisés avec la musique. Le réglage **« Avance des mouvements »** (0,2 s par défaut) permet d'affiner la synchronisation.
+
+Le bouton **« Importer une Attitune (.att)... »** convertit une Attitune de Kysoh (archive contenant `scene.xml` et des sons `.wav`) en chorégraphie, avec ses sons.
+
+## Tux Attitunes Studio (éditeur visuel)
+
+`studio/tux-attitunes-studio.html` est un éditeur de chorégraphies inspiré de l'Attitunes Studio de Kysoh. Il s'ouvre par un double-clic, dans n'importe quel navigateur récent, sans installation ni connexion Internet.
+
+- Une **chronologie** avec une piste par élément : sons, parole, ailes, rotation, yeux, bec, lumière, animations ScayTux. Les blocs se placent par double-clic et se déplacent à la souris.
+- Un **Tux animé** à l'écran rejoue la chorégraphie avec la musique et la voix française du navigateur.
+- **Ouvrir** : chorégraphies `.txt`, projets `.zip` du studio, Attitunes de Kysoh `.att` (sons compris).
+- **Enregistrer avec les sons (.zip)** : crée un dossier prêt à l'emploi ; décompressez-le, puis ouvrez le `.txt` dans la télécommande (Chorégraphies → Ouvrir…).
+- **Exporter en .att (Kysoh)** : enregistre votre création comme une vraie Attitune au format Kysoh (`<nom>\scene.xml` + `<nom>\wavs\*.wav`). Les sons sont convertis automatiquement en WAV 8000 Hz, 8 bits, mono ; si la télécommande est ouverte, les phrases sont incluses comme sons, avec la voix renforcée. Testé : Attitune de Kysoh modifiée, exportée puis rouverte dans le studio sans perte. Commandes confirmées par les Attitunes d'origine : `wav_play`, `wings_on`, `mouth_on`, `mouth_close`, `leds_on`, `leds_blink`. Commandes supposées, non vérifiées dans le logiciel d'origine : yeux, rotation, synthèse vocale.
+
+L'aperçu est indicatif : sur le vrai Tux, les durées peuvent varier un peu.
 
 ## Conseils matériels
 
@@ -100,4 +147,5 @@ Le correctif ajoute la vitesse (`5`) à l'ordre, envoie **un seul** ordre de rot
 - `Command.java` provient de **JTuxDriver**, © 2019 Kowalski7cc, sous licence **GNU LGPL v3** ; l'en-tête d'origine est conservé et les modifications sont signalées en commentaire. `TuxDroid.java` provient du même projet, via ScayTux : voir le fichier LICENSE de ScayTux.
 - [ScayTux](https://github.com/Scayar/ScayTux) par Scayar.
 - La télécommande et les chorégraphies (`telecommande/`, `choregraphies/`) sont libres de réutilisation.
+- Le studio inclut la bibliothèque JSZip (© Stuart Knightley, licence MIT ou GPLv3).
 - Réalisé avec l'aide de Claude (Anthropic).

@@ -100,6 +100,10 @@ public class TuxDroid implements Closeable {
         write(Command.Tux.Spin.left((byte) 0xFF, VITESSE_ROTATION));
         sleep(duration * 20L);
         write(Command.Tux.Spin.stop());
+        // l'ordre d'arret est envoye deux fois : s'il se perd dans la liaison
+        // radio (autres mouvements en meme temps), Tux continuerait de tourner
+        sleep(60);
+        write(Command.Tux.Spin.stop());
     }
 
     /** Ajout : tourne d'un nombre de quarts de tour (2 = demi-tour, 4 = tour). */
@@ -117,6 +121,10 @@ public class TuxDroid implements Closeable {
         // "duration" garde la meme unite qu'avant : 1 = environ 20 ms.
         write(Command.Tux.Spin.right((byte) 0xFF, VITESSE_ROTATION));
         sleep(duration * 20L);
+        write(Command.Tux.Spin.stop());
+        // l'ordre d'arret est envoye deux fois : s'il se perd dans la liaison
+        // radio (autres mouvements en meme temps), Tux continuerait de tourner
+        sleep(60);
         write(Command.Tux.Spin.stop());
     }
 

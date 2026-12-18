@@ -381,7 +381,7 @@ $gParole.Controls.Add((Nouveau-Bouton 'Parler en français (voix de Windows)' 10
         # poisson -> Tux le temps de démarrer avant que la voix commence.
         $phrase = New-Object System.Speech.Synthesis.PromptBuilder($script:Voix.Voice.Culture)
         $phrase.AppendBreak([TimeSpan]::FromSeconds([double]$nudSilence.Value))
-        $phrase.AppendText($t)
+        $phrase.AppendText((Prononciation $t))
         $phrase.AppendBreak([TimeSpan]::FromSeconds(0.5))
         $script:Voix.Speak($phrase)
         $script:Voix.SetOutputToNull()
@@ -428,11 +428,65 @@ $fenetre.Controls.Add($gAnim)
 $fenetre.Controls.Add($gParole)
 $fenetre.Controls.Add($boutonConnexion)
 $fenetre.Controls.Add($statut)
+# ---------- Garder la liaison son éveillée ----------
+# Quand rien ne joue, Windows met en veille la sortie son du poisson : au
+# réveil, le début du son suivant (le premier mot) sort très faible.
+# On joue donc en boucle un son de silence pour la garder active.
+$script:Eveil = $null
+function Fichier-Silence {
+    $f = Join-Path $env:TEMP 'tux_silence.wav'
+    if (Test-Path $f) { return $f }
+    $n = 8000                                   # 1 seconde, 8000 Hz, 8 bits, mono
+    $donnees = New-Object byte[] $n
+    for ($i = 0; $i -lt $n; $i++) { $donnees[$i] = 128 }   # 128 = silence en 8 bits
+    $ms = New-Object System.IO.MemoryStream
+    $w = New-Object System.IO.BinaryWriter($ms)
+    $ascii = [System.Text.Encoding]::ASCII
+    $w.Write($ascii.GetBytes('RIFF')); $w.Write([int](36 + $n)); $w.Write($ascii.GetBytes('WAVEfmt '))
+    $w.Write([int]16); $w.Write([int16]1); $w.Write([int16]1); $w.Write([int]8000); $w.Write([int]8000)
+    $w.Write([int16]1); $w.Write([int16]8); $w.Write($ascii.GetBytes('data')); $w.Write([int]$n); $w.Write($donnees)
+    $w.Flush()
+    [System.IO.File]::WriteAllBytes($f, $ms.ToArray())
+    return $f
+}
+function Activer-Eveil([bool]$actif) {
+    try {
+        if ($actif) {
+            if (-not $script:Eveil) {
+                $script:Eveil = New-Object -ComObject WMPlayer.OCX
+                $script:Eveil.settings.setMode('loop', $true)
+                $script:Eveil.settings.volume = 100
+                $script:Eveil.URL = (Fichier-Silence)
+                $script:Eveil.controls.play()
+            }
+        } elseif ($script:Eveil) {
+            $script:Eveil.controls.stop()
+            $script:Eveil = $null
+        }
+    } catch {
+        Ecrire-Journal ('Impossible de garder le son éveillé : ' + $_.Exception.Message)
+    }
+}
+$caseEveil = New-Object System.Windows.Forms.CheckBox
+$caseEveil.Text = 'Garder le son de Tux éveillé'
+$caseEveil.Checked = $true
+$caseEveil.AutoSize = $true
+$caseEveil.Font = $police
+$caseEveil.Location = New-Object System.Drawing.Point(680, 485)
+$caseEveil.Add_CheckedChanged({ Activer-Eveil $caseEveil.Checked })
+$fenetre.Controls.Add($caseEveil)
+
 $fenetre.Controls.Add($journal)
 
 # ============================================================
 #  Chorégraphies : Tux bouge en musique, seconde par seconde
 # ============================================================
+
+# Corrige la prononciation de certains mots par la voix française
+# (Hortense lit « Tux » comme « tax » ; « Tûx » se prononce bien).
+function Prononciation([string]$texte) {
+    return ($texte -replace '\bTux\b', 'Tûx')
+}
 
 # Fabrique un fichier son de la phrase, avec la voix française renforcée.
 function Fabriquer-Voix([string]$texte, [string]$fichier, [double]$silence) {
@@ -443,7 +497,7 @@ function Fabriquer-Voix([string]$texte, [string]$fichier, [double]$silence) {
         $script:Voix.SetOutputToWaveFile($fichier, $format)
         $phrase = New-Object System.Speech.Synthesis.PromptBuilder($script:Voix.Voice.Culture)
         if ($silence -gt 0) { $phrase.AppendBreak([TimeSpan]::FromSeconds($silence)) }
-        $phrase.AppendText($texte)
+        $phrase.AppendText((Prononciation $texte))
         $phrase.AppendBreak([TimeSpan]::FromSeconds(0.3))
         $script:Voix.Speak($phrase)
     } finally {
@@ -465,6 +519,53 @@ function Lancer-TuxLibre([string]$arguments) {
     } catch {
         Ecrire-Choreo ('Erreur au lancement : ' + $_.Exception.Message)
     }
+}
+
+
+# ---------- Connexion permanente (ServeurTux) ----------
+# Un seul programme Java reste connecté au poisson pendant les chorégraphies :
+# les ordres partent instantanément au lieu de relancer Java à chaque fois.
+$script:Serveur = $null
+$script:ServeurEntree = $null
+
+function Serveur-Actif {
+    return ($script:Serveur -and -not $script:Serveur.HasExited -and $script:ServeurEntree)
+}
+
+function Demarrer-Serveur {
+    if (Serveur-Actif) { return $true }
+    if (-not $script:Java -or -not (Test-Path $Jar)) { return $false }
+    try {
+        $info = New-Object System.Diagnostics.ProcessStartInfo
+        $info.FileName = $script:Java
+        $info.Arguments = ('-cp "{0}" com.kowalski7cc.jtuxdriver.cli.ServeurTux' -f $Jar)
+        $info.WorkingDirectory = $Dossier
+        $info.UseShellExecute = $false
+        $info.RedirectStandardInput = $true
+        $info.CreateNoWindow = $true
+        $script:Serveur = [System.Diagnostics.Process]::Start($info)
+        $script:ServeurEntree = $script:Serveur.StandardInput
+        $script:ServeurEntree.AutoFlush = $true
+        Start-Sleep -Milliseconds 2500     # le temps de se connecter au poisson
+        if ($script:Serveur.HasExited) { $script:Serveur = $null; $script:ServeurEntree = $null; return $false }
+        return $true
+    } catch {
+        $script:Serveur = $null; $script:ServeurEntree = $null
+        return $false
+    }
+}
+
+function Arreter-Serveur {
+    try { if (Serveur-Actif) { $script:ServeurEntree.WriteLine('quit') } } catch {}
+    try { if ($script:Serveur -and -not $script:Serveur.WaitForExit(2000)) { $script:Serveur.Kill() } } catch {}
+    $script:Serveur = $null; $script:ServeurEntree = $null
+}
+
+function Envoyer-Tux([string]$arguments) {
+    if (Serveur-Actif) {
+        try { $script:ServeurEntree.WriteLine($arguments); return } catch {}
+    }
+    Lancer-TuxLibre $arguments
 }
 
 $exempleChoreo = @'
@@ -499,6 +600,7 @@ ACTIONS POSSIBLES (temps en secondes, ex. 2.5) :
   bec      ouvrir | fermer | bavarder 4
   lumiere  gauche | droit | deux  200 allume les yeux (0 = éteint, 255 = max)
   animation 12                        lance l'animation ScayTux n°12
+  son      wavs\bruit.wav              joue un son (en plus de la musique)
   fin                                 arrête la musique
 '@
 
@@ -515,7 +617,7 @@ $editeur.WordWrap = $false
 $editeur.AcceptsTab = $true
 $editeur.Font = New-Object System.Drawing.Font('Consolas', 11)
 $editeur.Location = New-Object System.Drawing.Point(10, 10)
-$editeur.Size = New-Object System.Drawing.Size(560, 470)
+$editeur.Size = New-Object System.Drawing.Size(560, 420)
 $editeur.Text = $exempleChoreo -replace "`r?`n", "`r`n"
 
 $etiqAide = New-Object System.Windows.Forms.Label
@@ -545,20 +647,28 @@ $nudAvance.Minimum = 0
 $nudAvance.Maximum = 3
 $nudAvance.DecimalPlaces = 1
 $nudAvance.Increment = 0.1
-$nudAvance.Value = 0.6
+$nudAvance.Value = 0.2
 $nudAvance.Font = $police
 $nudAvance.Location = New-Object System.Drawing.Point(790, 372)
 $nudAvance.Size = New-Object System.Drawing.Size(70, 30)
 $fenChoreo.Controls.Add($nudAvance)
-$fenChoreo.Controls.Add((Nouvelle-Etiquette '(compense le délai des commandes)' 580 405))
+$caseCame = New-Object System.Windows.Forms.CheckBox
+$caseCame.Text = 'Rotations en quarts de tour (came)'
+$caseCame.Checked = $true
+$caseCame.AutoSize = $true
+$caseCame.Font = $police
+$caseCame.Location = New-Object System.Drawing.Point(580, 405)
+$fenChoreo.Controls.Add($caseCame)
 
 # ---------- Lecture d'une chorégraphie ----------
 $script:Evenements = @()
 $script:IndexEvt = 0
 $script:Chrono = New-Object System.Diagnostics.Stopwatch
 $script:Musique = $null
+$script:Sons = New-Object System.Collections.ArrayList
 $script:LecteursVoix = New-Object System.Collections.ArrayList
 $script:DossierChoreo = $Dossier
+$script:FichierChoreo = $null
 
 function Lire-Nombre([string]$s) {
     return [double]::Parse($s.Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture)
@@ -588,6 +698,8 @@ function Analyser-Choreo {
                 $deg = 180; if ($p.Count -ge 2) { $deg = Lire-Nombre $p[1] }
                 $val = [Math]::Max(1, [int][Math]::Round($deg * $script:ValeurParDegre))
                 $evt.Args = ('--spin {0} --val {1}' -f $dir, $val)
+                $quarts = [Math]::Max(1, [int][Math]::Round($deg / 90.0))
+                $evt.ArgsServeur = ('--quarts {0} --n {1}' -f $dir, $quarts)
             }
             'yeux' {
                 switch -Wildcard ($p[0]) {
@@ -627,6 +739,12 @@ function Analyser-Choreo {
                 # le bec bouge pendant la phrase
                 [void]$liste.Add(@{ Temps = $t; Type = 'tux'; Args = ('--talk {0}' -f [Math]::Max(2, $mots)); Texte = '(bec)'; Fichier = '' })
             }
+            'son' {
+                $f = $param.Trim('"')
+                if (-not [IO.Path]::IsPathRooted($f)) { $f = Join-Path $script:DossierChoreo $f }
+                if (-not (Test-Path $f)) { Ecrire-Choreo "Ligne $n : son introuvable : $f"; $ignorer = $true }
+                else { $evt.Type = 'son'; $evt.Fichier = $f }
+            }
             'fin' { $evt.Type = 'fin' }
             default { Ecrire-Choreo "Ligne $n ignorée (action inconnue « $action ») : $l"; $ignorer = $true }
         }
@@ -647,6 +765,8 @@ function Arreter-Choreo {
     $script:Chrono.Stop()
     if ($script:Musique) { try { $script:Musique.controls.stop() } catch {} }
     foreach ($l in $script:LecteursVoix) { try { $l.Stop() } catch {} }
+    foreach ($so in $script:Sons) { try { $so.controls.stop() } catch {} }
+    $script:Sons.Clear()
     $script:LecteursVoix.Clear()
     foreach ($p in $script:ProcChoreo) { try { if (-not $p.HasExited) { $p.Kill() } } catch {} }
     $script:ProcChoreo.Clear()
@@ -663,7 +783,10 @@ $minuteurChoreo.Add_Tick({
         $e = $script:Evenements[$script:IndexEvt]
         $script:IndexEvt++
         switch ($e.Type) {
-            'tux' { Lancer-TuxLibre $e.Args }
+            'tux' {
+                if ($e.ArgsServeur -and $caseCame.Checked -and (Serveur-Actif)) { Envoyer-Tux $e.ArgsServeur }
+                else { Envoyer-Tux $e.Args }
+            }
             'voix' {
                 try {
                     $lv = New-Object System.Media.SoundPlayer($e.Fichier)
@@ -679,6 +802,15 @@ $minuteurChoreo.Add_Tick({
                     $script:Musique.controls.play()
                 } catch { Ecrire-Choreo ('Erreur musique : ' + $_.Exception.Message) }
             }
+            'son' {
+                try {
+                    $so = New-Object -ComObject WMPlayer.OCX
+                    $so.settings.volume = 100
+                    $so.URL = $e.Fichier
+                    $so.controls.play()
+                    [void]$script:Sons.Add($so)
+                } catch { Ecrire-Choreo ('Erreur son : ' + $_.Exception.Message) }
+            }
             'fin' { if ($script:Musique) { try { $script:Musique.controls.stop() } catch {} } }
         }
         Ecrire-Choreo ('{0,6:0.0} s  {1}' -f $s, $e.Texte)
@@ -687,6 +819,7 @@ $minuteurChoreo.Add_Tick({
         # tout est lancé : on attend la fin de la musique éventuelle
         $musiqueEnCours = $false
         if ($script:Musique) { try { $musiqueEnCours = ($script:Musique.playState -eq 3) } catch {} }
+        foreach ($so in $script:Sons) { try { if ($so.playState -eq 3) { $musiqueEnCours = $true } } catch {} }
         if (-not $musiqueEnCours -and $s -gt ($script:Evenements[-1].Temps + 3)) {
             $minuteurChoreo.Stop()
             $script:Chrono.Stop()
@@ -708,6 +841,12 @@ Nouveau-BoutonChoreo '▶  Jouer' 10 490 135 {
     $fenChoreo.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
     try { $script:Evenements = @(Analyser-Choreo) } finally { $fenChoreo.Cursor = [System.Windows.Forms.Cursors]::Default }
     if ($script:Evenements.Count -eq 0) { Ecrire-Choreo 'Rien à jouer.'; return }
+    if (Demarrer-Serveur) {
+        Ecrire-Choreo 'Connexion permanente avec Tux établie : les mouvements partent sans délai.'
+    } else {
+        Ecrire-Choreo 'Connexion permanente indisponible (ScayTux recompilé avec ServeurTux.java ?) : mode lent.'
+        Ecrire-Choreo 'Dans ce mode, réglez « Avance des mouvements » vers 0,6 s.'
+    }
     Ecrire-Choreo ('{0} actions prêtes. C''est parti !' -f $script:Evenements.Count)
     $script:IndexEvt = 0
     $script:Chrono.Reset()
@@ -743,6 +882,7 @@ Nouveau-BoutonChoreo 'Ouvrir...' 580 440 145 {
     if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
         $editeur.Text = [IO.File]::ReadAllText($dlg.FileName, [Text.Encoding]::UTF8) -replace "`r?`n", "`r`n"
         $script:DossierChoreo = Split-Path -Parent $dlg.FileName
+        $script:FichierChoreo = $dlg.FileName
         $fenChoreo.Text = 'Tux Droid - Chorégraphies - ' + [IO.Path]::GetFileName($dlg.FileName)
     }
 }
@@ -754,8 +894,240 @@ Nouveau-BoutonChoreo 'Enregistrer...' 735 440 145 {
     if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
         [IO.File]::WriteAllText($dlg.FileName, $editeur.Text, (New-Object Text.UTF8Encoding($true)))
         $script:DossierChoreo = Split-Path -Parent $dlg.FileName
+        $script:FichierChoreo = $dlg.FileName
         $fenChoreo.Text = 'Tux Droid - Chorégraphies - ' + [IO.Path]::GetFileName($dlg.FileName)
     }
+}
+
+# ---------- Import des Attitunes de Kysoh (.att) ----------
+# Un fichier .att est une archive ZIP : <nom>\scene.xml (la chronologie)
+# et <nom>\wavs\*.wav (les sons). On la convertit en chorégraphie.
+function Texte-Temps([double]$t) {
+    return $t.ToString('0.00', [Globalization.CultureInfo]::InvariantCulture).PadRight(6)
+}
+
+function Convertir-Attitune([string]$fichierAtt) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($fichierAtt)
+    try {
+        $nomBase = [IO.Path]::GetFileNameWithoutExtension($fichierAtt) -replace '[^\w\-]', '_'
+        $dest = Join-Path $Dossier ('attitunes\' + $nomBase)
+        [void][IO.Directory]::CreateDirectory($dest)
+        $xmlTexte = $null
+        foreach ($entree in $zip.Entries) {
+            $rel = $entree.FullName.Replace('\', '/')
+            $morceaux = $rel.Split('/')
+            if ($morceaux.Count -gt 1) { $rel = ($morceaux[1..($morceaux.Count - 1)] -join '/') }
+            if ($rel -eq '' -or $rel.EndsWith('/')) { continue }
+            $cible = Join-Path $dest ($rel.Replace('/', '\'))
+            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $cible))
+            $flux = $entree.Open()
+            try {
+                $sortie = [IO.File]::Create($cible)
+                try { $flux.CopyTo($sortie) } finally { $sortie.Dispose() }
+            } finally { $flux.Dispose() }
+            if ($rel -ieq 'scene.xml') { $xmlTexte = [IO.File]::ReadAllText($cible, [Text.Encoding]::UTF8) }
+        }
+    } finally { $zip.Dispose() }
+    if (-not $xmlTexte) { throw 'scene.xml introuvable dans ce fichier .att' }
+
+    [xml]$x = $xmlTexte
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $nom = $x.scene.header.name.InnerText
+    $desc = $x.scene.header.description.InnerText
+    $longueur = 0.0
+    try { $longueur = [double]::Parse($x.scene.header.length.InnerText, $inv) } catch {}
+
+    $lignes = New-Object System.Collections.ArrayList   # chaque élément : @{T=..; L=..}
+    function Ajouter([double]$t, [string]$ligne) { [void]$lignes.Add(@{ T = $t; L = $ligne }) }
+    $derniereAile = -10.0
+
+    foreach ($bloc in $x.scene.body.script.timeline.ChildNodes) {
+        if ($bloc.NodeType -ne 'Element') { continue }
+        $v = @{}
+        foreach ($c in $bloc.ChildNodes) { if ($c.NodeType -eq 'Element') { $v[$c.Name] = $c.InnerText } }
+        $cmd = ('' + $v['cmd']).ToLower()
+        $t = 0.0; try { $t = [double]::Parse($v['start_time'], $inv) } catch {}
+        $duree = 0.0; try { $duree = [double]::Parse($v['duration'], $inv) } catch {}
+        $nb = 0; try { $nb = [int][Math]::Round([double]::Parse($v['count'], $inv)) } catch {}
+        $tt = Texte-Temps $t
+
+        if ($cmd -eq 'wav_play') {
+            Ajouter $t ("$tt son       wavs\" + $v['wav_name'])
+        }
+        elseif ($cmd -like 'tts*') {
+            $phrase = $v['text']; if (-not $phrase) { $phrase = $v['sentence'] }
+            if ($phrase) { Ajouter $t "$tt dire      $phrase" }
+            else { Ajouter $t "# $tt (non converti) $cmd" }
+        }
+        elseif ($cmd -like 'wing*' -or $cmd -like 'flipper*') {
+            if ($cmd -match 'down|off|stop') { continue }   # les ailes retombent seules
+            $fois = 1; if ($nb -gt 0) { $fois = [int][Math]::Ceiling($nb / 4.0) }   # 1 « ailes » = 4 mouvements
+            for ($i = 0; $i -lt $fois; $i++) {
+                $ti = $t + 2.0 * $i
+                if ($ti - $derniereAile -ge 1.8) { Ajouter $ti ((Texte-Temps $ti) + ' ailes'); $derniereAile = $ti }
+            }
+        }
+        elseif ($cmd -like 'eye*') {
+            if ($cmd -match 'open') { Ajouter $t "$tt yeux      ouvrir" }
+            elseif ($cmd -match 'close') { Ajouter $t "$tt yeux      fermer" }
+            elseif ($cmd -match 'off|stop') { continue }
+            else { $c = [Math]::Max(1, $nb); Ajouter $t "$tt yeux      cligner $c" }
+        }
+        elseif ($cmd -like 'mouth*') {
+            if ($cmd -match 'open') { Ajouter $t "$tt bec       ouvrir" }
+            elseif ($cmd -match 'close') { Ajouter $t "$tt bec       fermer" }
+            elseif ($cmd -match 'off|stop') { continue }
+            else { $c = [Math]::Max(1, $nb); Ajouter $t "$tt bec       bavarder $c" }
+        }
+        elseif ($cmd -like 'spin*') {
+            if ($cmd -match 'off|stop') { continue }
+            $sens = 'gauche'; if ($cmd -match 'r(ight)?_|right|spinr') { $sens = 'droite' }
+            $deg = 0
+            if ($nb -gt 0) { $deg = $nb * 90 } else { $deg = [int]([Math]::Max(0.5, $duree) * 240) }
+            Ajouter $t "$tt tourner   $sens $deg"
+        }
+        elseif ($cmd -like 'led*') {
+            $oeil = 'deux'
+            if ($cmd -match 'left') { $oeil = 'gauche' } elseif ($cmd -match 'right') { $oeil = 'droit' }
+            if ($cmd -match 'off') { Ajouter $t "$tt lumiere   $oeil 0" }
+            elseif ($cmd -match 'blink|pulse|fade') {
+                # Tux ne peut pas recevoir 50 ordres par seconde : un clignotement toutes les 0,4 s
+                $pas = 0.4
+                $etapes = [int][Math]::Max(2, [Math]::Floor([Math]::Max($duree, 0.8) / $pas))
+                if ($nb -gt 0) { $etapes = [Math]::Min($etapes, $nb) }
+                for ($i = 0; $i -lt $etapes; $i++) {
+                    $ti = $t + $pas * $i
+                    $int = 255; if ($i % 2 -eq 1) { $int = 0 }
+                    Ajouter $ti ((Texte-Temps $ti) + " lumiere   $oeil $int")
+                }
+                $tf = $t + $pas * $etapes
+                Ajouter $tf ((Texte-Temps $tf) + " lumiere   $oeil 0")
+            }
+            else { Ajouter $t "$tt lumiere   $oeil 255" }
+        }
+        else {
+            $details = ($v.GetEnumerator() | Where-Object { $_.Key -ne 'cmd' } | ForEach-Object { $_.Key + '=' + $_.Value }) -join ' '
+            Ajouter $t "# $tt (non converti) $cmd $details"
+        }
+    }
+
+    $texte = New-Object System.Text.StringBuilder
+    [void]$texte.AppendLine("# Attitune de Kysoh : $nom")
+    if ($desc) { [void]$texte.AppendLine("# $desc") }
+    [void]$texte.AppendLine('# Convertie automatiquement depuis ' + [IO.Path]::GetFileName($fichierAtt))
+    [void]$texte.AppendLine('# Les lignes « non converti » sont des commandes que la télécommande ne sait pas encore jouer.')
+    [void]$texte.AppendLine('#')
+    foreach ($e in ($lignes | Sort-Object { $_.T })) { [void]$texte.AppendLine($e.L) }
+    $tfin = [Math]::Max($longueur, 0) + 0.5
+    [void]$texte.AppendLine((Texte-Temps $tfin) + ' bec       fermer')
+
+    $fichierTxt = Join-Path $dest ($nomBase + '.txt')
+    [IO.File]::WriteAllText($fichierTxt, $texte.ToString(), (New-Object Text.UTF8Encoding($true)))
+    return $fichierTxt
+}
+
+Nouveau-BoutonChoreo 'Importer une Attitune (.att)...' 580 490 300 {
+    $dlg = New-Object System.Windows.Forms.OpenFileDialog
+    $dlg.Filter = 'Attitune Kysoh (*.att)|*.att'
+    $dlg.Title = 'Choisissez une Attitune'
+    if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        try {
+            $txt = Convertir-Attitune $dlg.FileName
+            $editeur.Text = [IO.File]::ReadAllText($txt, [Text.Encoding]::UTF8) -replace "`r?`n", "`r`n"
+            $script:DossierChoreo = Split-Path -Parent $txt
+            $script:FichierChoreo = $txt
+            $fenChoreo.Text = 'Tux Droid - Chorégraphies - ' + [IO.Path]::GetFileName($txt)
+            $journalChoreo.Clear()
+            Ecrire-Choreo ('Attitune importée et enregistrée dans : ' + $txt)
+        } catch {
+            Ecrire-Choreo ('Erreur à l''import : ' + $_.Exception.Message)
+        }
+    }
+}
+
+# ---------- Voix renforcées pour le studio HTML ----------
+# Le studio ne peut pas renforcer la voix du navigateur. La télécommande fabrique
+# donc un fichier son par phrase (voix\<nom>.wav), que le studio joue à la place.
+# Le nom vient du texte, avec la même règle que dans le studio.
+function Slug-Voix([string]$texte) {
+    $d = $texte.Normalize([System.Text.NormalizationForm]::FormD)
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($c in $d.ToCharArray()) {
+        if ([System.Globalization.CharUnicodeInfo]::GetUnicodeCategory($c) -ne [System.Globalization.UnicodeCategory]::NonSpacingMark) { [void]$sb.Append($c) }
+    }
+    $s = ($sb.ToString().ToLowerInvariant() -creplace '[^a-z0-9]+', '-').Trim('-')
+    if ($s.Length -gt 40) { $s = $s.Substring(0, 40) }
+    if (-not $s) { $s = 'voix' }
+    return $s
+}
+
+Nouveau-BoutonChoreo 'Fabriquer les voix pour le studio' 10 435 560 {
+    if (-not $script:Voix) { Ecrire-Choreo 'ERREUR : voix de Windows indisponible.'; return }
+    if (-not $script:FichierChoreo) {
+        Ecrire-Choreo 'Ouvrez d''abord la chorégraphie avec « Ouvrir… » (ou enregistrez-la avec « Enregistrer… »),'
+        Ecrire-Choreo 'pour que les voix soient rangées à côté d''elle.'
+        return
+    }
+    $dossier = $script:DossierChoreo
+    $nomBase = [IO.Path]::GetFileNameWithoutExtension($script:FichierChoreo)
+    $dossierVoix = Join-Path $dossier 'voix'
+    [void][IO.Directory]::CreateDirectory($dossierVoix)
+    $lignes = $editeur.Text -split "`r?`n"
+    $sortie = New-Object System.Collections.ArrayList     # lignes du .txt mis dans le ZIP
+    $fichiersZip = @{}                                    # nom dans le ZIP -> fichier sur le disque
+    $nb = 0
+    $fenChoreo.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
+    try {
+        foreach ($ligne in $lignes) {
+            $l = $ligne.Trim()
+            $m = $l -split '\s+', 3
+            if ($l -ne '' -and -not $l.StartsWith('#') -and $m.Count -ge 3) {
+                $action = $m[1].ToLower()
+                if ($action -eq 'dire') {
+                    $nomVoix = (Slug-Voix $m[2]) + '.wav'
+                    $f = Join-Path $dossierVoix $nomVoix
+                    Fabriquer-Voix $m[2] $f 0.2
+                    $fichiersZip['voix/' + $nomVoix] = $f
+                    $nb++
+                }
+                elseif ($action -eq 'musique' -or $action -eq 'son') {
+                    $chemin = $m[2].Trim('"')
+                    $complet = $chemin
+                    if (-not [IO.Path]::IsPathRooted($chemin)) { $complet = Join-Path $dossier $chemin }
+                    if (Test-Path $complet) {
+                        if ([IO.Path]::IsPathRooted($chemin)) {
+                            # chemin complet : le son est rangé à la racine du ZIP, sous son seul nom
+                            $nomZip = [IO.Path]::GetFileName($chemin)
+                            $ligne = $m[0] + '  ' + $m[1] + '  ' + $nomZip
+                        } else { $nomZip = $chemin.Replace('\', '/') }
+                        $fichiersZip[$nomZip] = $complet
+                    } else { Ecrire-Choreo ('Son introuvable, non inclus : ' + $complet) }
+                }
+            }
+            [void]$sortie.Add($ligne)
+        }
+
+        # ZIP pour le studio : uniquement cette chorégraphie, ses sons et ses voix
+        Add-Type -AssemblyName System.IO.Compression
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = Join-Path $dossier ($nomBase + '-avec-voix.zip')
+        if (Test-Path $zip) { Remove-Item $zip -Force }
+        $archive = [System.IO.Compression.ZipFile]::Open($zip, 'Create')
+        try {
+            $entree = $archive.CreateEntry($nomBase + '.txt')
+            $flux = New-Object System.IO.StreamWriter($entree.Open(), (New-Object System.Text.UTF8Encoding($true)))
+            try { $flux.Write(($sortie -join "`r`n") + "`r`n") } finally { $flux.Dispose() }
+            foreach ($k in $fichiersZip.Keys) {
+                [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $fichiersZip[$k], $k)
+            }
+        } finally { $archive.Dispose() }
+        Ecrire-Choreo ("$nb voix fabriquée(s) dans : $dossierVoix")
+        Ecrire-Choreo ('Projet pour le studio : ' + $zip)
+        Ecrire-Choreo 'Dans le studio : « Ouvrir… » puis choisissez ce fichier .zip.'
+    } catch {
+        Ecrire-Choreo ('ERREUR : ' + $_.Exception.Message)
+    } finally { $fenChoreo.Cursor = [System.Windows.Forms.Cursors]::Default }
 }
 
 $fenChoreo.Controls.Add($editeur)
@@ -766,6 +1138,71 @@ $fenChoreo.Add_FormClosing({ Arreter-Choreo })
 
 $boutonChoreo = Nouveau-Bouton 'Chorégraphies...' 275 478 255 { [void]$fenChoreo.ShowDialog() }
 $fenetre.Controls.Add($boutonChoreo)
+
+# ---------- Service de voix pour le studio HTML ----------
+# Tant que la télécommande est ouverte, le studio peut lui demander une phrase :
+#   http://localhost:8765/voix?texte=...   ->  fichier WAV de la voix renforcée
+# Le studio s'en sert tout seul : plus besoin de fabriquer les voix à la main.
+$script:Ecoute = $null
+$script:TacheEcoute = $null
+function Demarrer-ServiceVoix {
+    try {
+        $script:Ecoute = New-Object System.Net.HttpListener
+        $script:Ecoute.Prefixes.Add('http://localhost:8765/')
+        $script:Ecoute.Start()
+        $script:TacheEcoute = $script:Ecoute.GetContextAsync()
+        $minuteurVoix.Start()
+        Ecrire-Journal 'Service de voix pour le studio actif.'
+    } catch {
+        $script:Ecoute = $null
+        Ecrire-Journal ('Service de voix pour le studio indisponible : ' + $_.Exception.Message)
+    }
+}
+function Repondre-Studio($ctx) {
+    $rep = $ctx.Response
+    try {
+        $rep.AddHeader('Access-Control-Allow-Origin', '*')
+        $rep.AddHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
+        $rep.AddHeader('Access-Control-Allow-Private-Network', 'true')
+        $chemin = $ctx.Request.Url.AbsolutePath
+        if ($ctx.Request.HttpMethod -eq 'OPTIONS') { $rep.StatusCode = 204; return }
+        if ($chemin -eq '/ping') {
+            $o = [System.Text.Encoding]::UTF8.GetBytes('ok'); $rep.ContentType = 'text/plain'
+            $rep.OutputStream.Write($o, 0, $o.Length); return
+        }
+        if ($chemin -eq '/voix' -and $script:Voix) {
+            $brut = $ctx.Request.Url.Query.TrimStart('?')
+            $texte = ''
+            foreach ($morceau in $brut.Split('&')) {
+                if ($morceau.StartsWith('texte=')) { $texte = [System.Uri]::UnescapeDataString($morceau.Substring(6).Replace('+', ' ')) }
+            }
+            if ($texte) {
+                $f = Join-Path $env:TEMP ('tux_studio_' + (Slug-Voix $texte) + '.wav')
+                Fabriquer-Voix $texte $f 0.2
+                $o = [System.IO.File]::ReadAllBytes($f)
+                $rep.ContentType = 'audio/wav'
+                $rep.OutputStream.Write($o, 0, $o.Length)
+                Ecrire-Journal ('Voix envoyée au studio : ' + $texte)
+                return
+            }
+        }
+        $rep.StatusCode = 404
+    } catch {
+        try { $rep.StatusCode = 500 } catch {}
+    } finally {
+        try { $rep.Close() } catch {}
+    }
+}
+$minuteurVoix = New-Object System.Windows.Forms.Timer
+$minuteurVoix.Interval = 100
+$minuteurVoix.Add_Tick({
+    if ($script:Ecoute -and $script:TacheEcoute -and $script:TacheEcoute.IsCompleted) {
+        $ctx = $null
+        try { $ctx = $script:TacheEcoute.Result } catch {}
+        try { $script:TacheEcoute = $script:Ecoute.GetContextAsync() } catch { $script:TacheEcoute = $null }
+        if ($ctx) { Repondre-Studio $ctx }
+    }
+})
 
 # ---------- Messages de démarrage ----------
 Ecrire-Journal 'Bienvenue ! Allumez Tux et attendez que les yeux du poisson soient fixes.'
@@ -778,7 +1215,12 @@ if (-not $script:RenforcementOk) { Ecrire-Journal 'Remarque : renforcement du vo
 
 $fenetre.Add_FormClosing({
     $minuteur.Stop()
+    Activer-Eveil $false
+    $minuteurVoix.Stop()
+    try { if ($script:Ecoute) { $script:Ecoute.Stop(); $script:Ecoute.Close() } } catch {}
+    Arreter-Serveur
     if ($script:Voix) { $script:Voix.Dispose() }
 })
 
+$fenetre.Add_Shown({ if ($caseEveil.Checked) { Activer-Eveil $true }; Demarrer-ServiceVoix })
 [void]$fenetre.ShowDialog()
