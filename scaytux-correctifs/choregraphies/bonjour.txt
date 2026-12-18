@@ -1,0 +1,11 @@
+﻿# Bonjour ! — Tux salue joyeusement
+# Durée : environ 10 secondes
+0     yeux      ouvrir
+0     lumiere   deux 255
+0.5   ailes
+1     dire      Bonjour ! Je suis tellement content de te voir !
+4     yeux      cligner 2
+5     tourner   gauche 90
+6.5   tourner   droite 90
+8     ailes
+9     bec       fermer

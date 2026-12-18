@@ -1,0 +1,13 @@
+﻿# Au revoir — Tux dit au revoir et s'éteint doucement
+# Durée : environ 14 secondes
+0     lumiere   deux 255
+0.5   dire      Au revoir ! À bientôt, j'espère !
+3     ailes
+5     tourner   gauche 180
+7     ailes
+8     tourner   droite 180
+10    lumiere   deux 120
+11    lumiere   deux 40
+12    yeux      fermer
+12.5  lumiere   deux 0
+13    bec       fermer

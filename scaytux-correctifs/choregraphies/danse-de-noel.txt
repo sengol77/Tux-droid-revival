@@ -1,0 +1,36 @@
+﻿# Grande danse de Noël — inspirée des Attitunes de Kysoh
+# Durée : environ 45 secondes
+# Insérez un chant de Noël au début avec « Insérer une musique... »
+# puis ajustez les temps pour suivre le rythme.
+0     lumiere   deux 255
+0.5   dire      Ho ho ho ! Joyeux Noël !
+3.5   ailes
+4     yeux      cligner 3
+6     tourner   gauche 180
+8     ailes
+9     tourner   droite 180
+11    lumiere   gauche 255
+11    lumiere   droit 0
+12    lumiere   gauche 0
+12    lumiere   droit 255
+13    lumiere   deux 255
+14    dire      Ho ho ho !
+16    ailes
+17    tourner   gauche 360
+20    yeux      cligner 5
+22    bec       bavarder 4
+24    ailes
+25    tourner   droite 180
+27    ailes
+28    tourner   gauche 180
+30    dire      Le Père Noël arrive bientôt !
+33    lumiere   deux 80
+33.5  lumiere   deux 255
+34    lumiere   deux 80
+34.5  lumiere   deux 255
+35    ailes
+36    tourner   droite 360
+39    dire      Bonnes fêtes à toute la famille !
+42    ailes
+43    bec       fermer
+44    fin

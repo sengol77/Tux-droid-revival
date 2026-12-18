@@ -1,0 +1,22 @@
+﻿# Chorégraphie de Noël pour Tux
+# Une ligne = un moment : temps (en secondes)   action   paramètres
+# Les lignes qui commencent par # sont des commentaires.
+#
+# Pour ajouter une musique, utilisez le bouton « Insérer une musique... »
+#
+0     yeux      cligner 3
+0.5   lumiere   deux 255
+1     dire      Joyeux Noël à tous !
+4     ailes
+5     tourner   gauche 180
+7     ailes
+8     tourner   droite 180
+10    dire      Ho ho ho !
+10    bec       bavarder 4
+12    ailes
+13    tourner   gauche 360
+16    yeux      cligner 5
+17    dire      Bonnes fêtes, et longue vie à Tux !
+21    bec       fermer
+22    lumiere   deux 0
+23    fin
