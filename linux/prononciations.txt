@@ -1,0 +1,7 @@
+# Corrections de prononciation pour la voix de Tux
+# Une ligne par mot :   mot écrit = façon de le dire
+# Les lignes qui commencent par # sont ignorées.
+# Sous Windows, Hortense lisait « Tux » comme « tax » : on écrivait « Tûx ».
+# Écoutez d'abord la voix Piper ; si besoin, enlevez le # de la ligne suivante.
+# Tux = Tûx
+# Kysoh = Kissô

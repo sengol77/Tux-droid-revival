@@ -1,12 +1,12 @@
 # Tux Droid Revival
 
-Faire revivre un **Tux Droid** (le robot pingouin de Kysoh, 2007) sur un PC récent sous **Windows 11** : mouvements, rotation fluide, voix en français et chorégraphies en musique.
+Faire revivre un **Tux Droid** (le robot pingouin de Kysoh, 2007) sur un PC récent sous **Windows 11** ou **Linux** (Debian 13 / Emmabuntüs) : mouvements, rotation fluide, voix en français et chorégraphies en musique.
 
 > **À savoir avant de commencer :** je ne suis pas développeur et je ne connais presque rien à la programmation. Le code de ce dépôt a été écrit avec l'aide de Claude (Anthropic), puis testé sur mon propre Tux. Je le partage tel quel, sans garantie, et **je ne pourrai pas apporter d'aide technique** sur le code. N'hésitez pas à l'améliorer vous-même.
 >
 > *I am not a developer and know almost nothing about coding. This code was written with the help of Claude (Anthropic) and tested on my own Tux. It is shared as is, without warranty, and I will not be able to provide technical support.*
 
-*English summary: a French remote-control app and choreography player for the Tux Droid robot on Windows 11, built on top of [ScayTux](https://github.com/Scayar/ScayTux), plus a fix for ScayTux's jerky rotation (the spin command was sent with a motor speed of 0).*
+*English summary: a French remote-control app and choreography player for the Tux Droid robot on Windows 11 and Linux (Debian 13), built on top of [ScayTux](https://github.com/Scayar/ScayTux), plus a fix for ScayTux's jerky rotation (the spin command was sent with a motor speed of 0).*
 
 ## Contenu du dépôt
 
@@ -15,6 +15,11 @@ tuxdroid-revival/
 ├── telecommande/
 │   ├── Tux-Commande.ps1      la télécommande en français (fenêtre à boutons)
 │   └── Lancer Tux.bat        double-cliquer ici pour l'ouvrir
+├── linux/
+│   ├── tux-commande.py       la même télécommande pour Linux (Python)
+│   ├── installer-linux.sh    installation en une commande (Debian 13)
+│   ├── diagnostic-tux.sh     vérifie le poisson, les droits, le son, Java
+│   └── LISEZ-MOI-LINUX.md    le guide Linux complet
 ├── scaytux-correctifs/
 │   ├── TuxDroid.java         rotation corrigée (un seul ordre, avec vitesse)
 │   ├── Command.java          ordre de rotation complet : angle + vitesse
@@ -84,6 +89,25 @@ Remplacez `VOUS` par votre nom d'utilisateur Windows.
 2. Débloquez-les si besoin (clic droit → Propriétés → Débloquer).
 3. Allumez Tux (interrupteur sur ON), branchez le poisson, attendez que ses yeux soient **fixes**.
 4. Double-cliquez sur **Lancer Tux.bat**.
+
+## Version Linux (Debian 13 / Emmabuntüs)
+
+La télécommande existe aussi pour Linux, réécrite en Python, avec les mêmes fonctions : mouvements, parole, chorégraphies, import d'Attitunes, service de voix pour le studio. Elle utilise une voix française naturelle et hors ligne (**Piper**) avec un réglage de vitesse. Testée sur Emmabuntüs (Debian 13).
+
+Comme la version Windows, elle a été entièrement écrite par Claude (Anthropic), au fil d'une conversation : je ne sais pas programmer, je décrivais ce que je voulais, je testais sur mon Tux et je rapportais ce qui se passait (par exemple : « la voix est un peu rapide »), et Claude corrigeait.
+
+Le plus simple : [ma version de ScayTux](https://github.com/sengol77/ScayTux) contient déjà tout. Dans un terminal :
+
+```bash
+sudo apt install git
+git clone https://github.com/sengol77/ScayTux
+cd ScayTux
+bash linux/installer-linux.sh
+```
+
+L'installateur installe Java, Maven et les outils son, donne l'accès au poisson USB, construit ScayTux, installe la voix et crée les raccourcis **Tux Droid** et **Tux Droid Studio**. Le studio demande **Chromium** (Firefox ne gère pas WebHID). Guide complet : [linux/LISEZ-MOI-LINUX.md](linux/LISEZ-MOI-LINUX.md).
+
+> Sous Linux comme sous Windows, **ne mettez jamais à jour le firmware de Tux**. Rien dans ce dépôt n'y touche, et les paquets TuxBox de Kysoh (qui contiennent l'outil de mise à jour) ne sont pas nécessaires.
 
 ## Utilisation
 
