@@ -8,6 +8,17 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
+# Une seule télécommande à la fois : un second lancement s'arrête ici.
+$script:Verrou = New-Object System.Threading.Mutex($false, 'Local\TuxCommande-Telecommande')
+$script:VerrouPris = $false
+try { $script:VerrouPris = $script:Verrou.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $script:VerrouPris = $true }
+if (-not $script:VerrouPris) {
+    [void][System.Windows.Forms.MessageBox]::Show(
+        "La télécommande est déjà ouverte.`r`n`r`nCherchez sa fenêtre dans la barre des tâches.",
+        'Tux Droid', 'OK', 'Information')
+    exit
+}
+
 $Dossier = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Jar     = Join-Path $Dossier 'target\ScayTux.jar'
 $script:FichierSortie  = Join-Path $env:TEMP 'tux_sortie.txt'
@@ -152,7 +163,7 @@ $statut = Nouvelle-Etiquette 'Prêt' 545 487
 $statut.Font = $policeTitre
 
 # ---------- Lancement d'une commande ScayTux ----------
-function Lancer-Tux([string]$arguments, [string]$description, [bool]$montrerSortie = $false) {
+function Lancer-Tux([string]$arguments, [string]$description, [bool]$montrerSortie = $false, [scriptblock]$suite = $null) {
     if ($script:Processus -and -not $script:Processus.HasExited) {
         Ecrire-Journal 'Tux est encore occupé, patientez un instant...'
         return
@@ -176,6 +187,7 @@ function Lancer-Tux([string]$arguments, [string]$description, [bool]$montrerSort
             -WorkingDirectory $Dossier -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput $script:FichierSortie -RedirectStandardError $script:FichierErreurs
         $null = $script:Processus.Handle   # permet de lire le code de sortie ensuite
+        $script:Suite = $suite             # action à faire ensuite (ex. rouvrir les yeux)
         $minuteur.Start()
     } catch {
         Ecrire-Journal ('ERREUR au lancement : ' + $_.Exception.Message)
@@ -205,8 +217,26 @@ $minuteur.Add_Tick({
             Ecrire-Journal ($script:Description + ' : terminé.')
         }
         $statut.Text = 'Prêt'
+        if ($script:Suite) { $s = $script:Suite; $script:Suite = $null; & $s }
     }
 })
+
+# Après un clignement, Tux rouvre les yeux (le clignement peut finir yeux fermés).
+$script:Suite = $null
+$minuteurYeux = New-Object System.Windows.Forms.Timer
+$minuteurYeux.Add_Tick({ $minuteurYeux.Stop(); Lancer-Tux '--eyes true' 'Yeux ouverts' })
+function Rouvrir-YeuxApres([int]$nb) {
+    $minuteurYeux.Interval = [Math]::Max(300, $nb * 400 + 300)
+    $minuteurYeux.Start()
+}
+
+# Après « bavarder », Tux referme le bec (le mouvement peut finir bec ouvert).
+$minuteurBec = New-Object System.Windows.Forms.Timer
+$minuteurBec.Add_Tick({ $minuteurBec.Stop(); Lancer-Tux '--mouth false' 'Bec fermé' })
+function Fermer-BecApres([int]$nb) {
+    $minuteurBec.Interval = [Math]::Max(300, $nb * 200 + 300)
+    $minuteurBec.Start()
+}
 
 # ============================================================
 #  Groupe : Mouvements
@@ -241,10 +271,10 @@ $gMouv.Controls.Add((Nouveau-Bouton 'Tourner à droite' 220 85 200 {
 $gYeux = Nouveau-Groupe 'Yeux et bouche' 455 10 430 155
 $gYeux.Controls.Add((Nouveau-Bouton 'Ouvrir les yeux'  10  30 135 { Lancer-Tux '--eyes true'  'Ouvrir les yeux' }))
 $gYeux.Controls.Add((Nouveau-Bouton 'Fermer les yeux'  150 30 135 { Lancer-Tux '--eyes false' 'Fermer les yeux' }))
-$gYeux.Controls.Add((Nouveau-Bouton 'Cligner'          290 30 130 { Lancer-Tux '--blink 3'    'Cligner des yeux' }))
+$gYeux.Controls.Add((Nouveau-Bouton 'Cligner'          290 30 130 { Lancer-Tux '--blink 3'    'Cligner des yeux' $false { Rouvrir-YeuxApres 3 } }))
 $gYeux.Controls.Add((Nouveau-Bouton 'Ouvrir le bec'    10  85 135 { Lancer-Tux '--mouth true'  'Ouvrir le bec' }))
 $gYeux.Controls.Add((Nouveau-Bouton 'Fermer le bec'    150 85 135 { Lancer-Tux '--mouth false' 'Fermer le bec' }))
-$gYeux.Controls.Add((Nouveau-Bouton 'Bavarder'         290 85 130 { Lancer-Tux '--talk 5'      'Bouger le bec' }))
+$gYeux.Controls.Add((Nouveau-Bouton 'Bavarder'         290 85 130 { Lancer-Tux '--talk 5'      'Bouger le bec' $false { Fermer-BecApres 5 } }))
 
 # ============================================================
 #  Groupe : Lumière des yeux
@@ -268,7 +298,22 @@ $curseur.Value = 200
 $curseur.TickFrequency = 32
 $curseur.Location = New-Object System.Drawing.Point(185, 50)
 $curseur.Size = New-Object System.Drawing.Size(240, 35)
-$curseur.Add_Scroll({ $etiqIntensite.Text = 'Intensité : ' + $curseur.Value })
+# Si les yeux sont allumés, le curseur change leur intensité tout de suite
+# (petit délai pour ne pas envoyer un ordre à chaque cran pendant le glissement).
+$script:OeilAllume = 0
+$minuteurLum = New-Object System.Windows.Forms.Timer
+$minuteurLum.Interval = 350
+$minuteurLum.Add_Tick({
+    if ($script:Processus -and -not $script:Processus.HasExited) { return }   # Tux occupé : on réessaie
+    $minuteurLum.Stop()
+    if ($script:OeilAllume -ne 0) {
+        Lancer-Tux ('--led {0} --intensity {1}' -f $script:OeilAllume, $curseur.Value) ('Intensité des yeux : ' + $curseur.Value)
+    }
+})
+$curseur.Add_Scroll({
+    $etiqIntensite.Text = 'Intensité : ' + $curseur.Value
+    if ($script:OeilAllume -ne 0) { $minuteurLum.Stop(); $minuteurLum.Start() }
+})
 
 function Numero-Oeil {
     switch ($choixOeil.SelectedIndex) { 1 { return 1 } 2 { return 2 } default { return 3 } }
@@ -278,8 +323,10 @@ $gLum.Controls.Add($choixOeil)
 $gLum.Controls.Add($etiqIntensite)
 $gLum.Controls.Add($curseur)
 $gLum.Controls.Add((Nouveau-Bouton 'Allumer' 10 95 200 {
+    $script:OeilAllume = Numero-Oeil
     Lancer-Tux ('--led {0} --intensity {1}' -f (Numero-Oeil), $curseur.Value) 'Allumer les yeux' }))
 $gLum.Controls.Add((Nouveau-Bouton 'Éteindre' 220 95 200 {
+    $minuteurLum.Stop(); $script:OeilAllume = 0
     Lancer-Tux ('--led {0} --intensity 0' -f (Numero-Oeil)) 'Éteindre les yeux' }))
 
 # ============================================================
@@ -405,7 +452,8 @@ $gParole.Controls.Add((Nouveau-Bouton 'Parler en français (voix de Windows)' 10
     }
     if ($caseBec.Checked) {
         $mots = ($t -split '\s+').Count
-        Lancer-Tux ('--talk {0}' -f [Math]::Max(2, $mots)) 'Mouvement du bec'
+        $nbBec = [Math]::Max(2, $mots)
+        Lancer-Tux ('--talk {0}' -f $nbBec) 'Mouvement du bec' $false ({ Fermer-BecApres $nbBec }.GetNewClosure())
     }
 }))
 $gParole.Controls.Add((Nouveau-Bouton 'Parler avec la voix de ScayTux' 445 75 420 {
@@ -705,14 +753,22 @@ function Analyser-Choreo {
                 switch -Wildcard ($p[0]) {
                     'ouv*' { $evt.Args = '--eyes true' }
                     'fer*' { $evt.Args = '--eyes false' }
-                    default { $nb = 3; if ($p.Count -ge 2) { $nb = [int](Lire-Nombre $p[1]) }; $evt.Args = "--blink $nb" }
+                    default {
+                        $nb = 3; if ($p.Count -ge 2) { $nb = [int](Lire-Nombre $p[1]) }; $evt.Args = "--blink $nb"
+                        # puis Tux rouvre les yeux à la fin du clignement
+                        [void]$liste.Add(@{ Temps = $t + [Math]::Max(1, $nb) * 0.4 + 0.3; Type = 'tux'; Args = '--eyes true'; Texte = '(yeux ouverts)'; Fichier = '' })
+                    }
                 }
             }
             'bec' {
                 switch -Wildcard ($p[0]) {
                     'ouv*' { $evt.Args = '--mouth true' }
                     'fer*' { $evt.Args = '--mouth false' }
-                    default { $nb = 4; if ($p.Count -ge 2) { $nb = [int](Lire-Nombre $p[1]) }; $evt.Args = "--talk $nb" }
+                    default {
+                        $nb = 4; if ($p.Count -ge 2) { $nb = [int](Lire-Nombre $p[1]) }; $evt.Args = "--talk $nb"
+                        # puis Tux referme le bec à la fin du mouvement
+                        [void]$liste.Add(@{ Temps = $t + [Math]::Max(1, $nb) * 0.2 + 0.3; Type = 'tux'; Args = '--mouth false'; Texte = '(bec fermé)'; Fichier = '' })
+                    }
                 }
             }
             { $_ -in 'lumiere', 'lumière' } {
@@ -738,6 +794,7 @@ function Analyser-Choreo {
                 $mots = ($param -split '\s+').Count
                 # le bec bouge pendant la phrase
                 [void]$liste.Add(@{ Temps = $t; Type = 'tux'; Args = ('--talk {0}' -f [Math]::Max(2, $mots)); Texte = '(bec)'; Fichier = '' })
+                [void]$liste.Add(@{ Temps = $t + [Math]::Max(2, $mots) * 0.2 + 0.3; Type = 'tux'; Args = '--mouth false'; Texte = '(bec fermé)'; Fichier = '' })
             }
             'son' {
                 $f = $param.Trim('"')
@@ -1224,3 +1281,4 @@ $fenetre.Add_FormClosing({
 
 $fenetre.Add_Shown({ if ($caseEveil.Checked) { Activer-Eveil $true }; Demarrer-ServiceVoix })
 [void]$fenetre.ShowDialog()
+try { if ($script:VerrouPris) { $script:Verrou.ReleaseMutex() }; $script:Verrou.Dispose() } catch {}
