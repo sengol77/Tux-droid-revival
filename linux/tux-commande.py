@@ -471,6 +471,85 @@ def convertir_attitune(fichier_att, dossier_dest_base):
     return fichier_txt
 
 
+def couper_audio(source, cible, debut, fin):
+    """Garde le morceau [debut, fin] (secondes) d'un son. Renvoie True si réussi."""
+    duree = max(0.5, fin - debut)
+    essais = []
+    if commande_existe("ffmpeg"):
+        essais.append(["ffmpeg", "-y", "-loglevel", "error", "-ss", "%.2f" % debut, "-i", source,
+                       "-t", "%.2f" % duree, "-vn", cible])
+    if commande_existe("mpv"):
+        essais.append(["mpv", "--no-config", "--really-quiet", "--no-video", "--start=%.2f" % debut,
+                       "--end=%.2f" % fin, "--o=" + cible, source])
+    for cmd in essais:
+        try:
+            if subprocess.run(cmd, capture_output=True, timeout=300).returncode == 0 and os.path.getsize(cible) > 1000:
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def convertir_attitune_studio(fichier_att, dossier_dest_base):
+    """Les .att du nouvel « Attitune Studio » : du JSON (version, totalDuration, events,
+    audio avec la musique encodée dedans). On en fait un dossier : musique + chorégraphie .txt."""
+    with open(fichier_att, encoding="utf-8-sig") as f:
+        projet = json.load(f)
+    nom_base = re.sub(r"[^\w\-]", "_", os.path.splitext(os.path.basename(fichier_att))[0])
+    dest = os.path.join(dossier_dest_base, nom_base)
+    os.makedirs(dest, exist_ok=True)
+    lignes = ["# Attitune Studio : " + os.path.basename(fichier_att),
+              "# Convertie automatiquement par la télécommande.", "#"]
+    fin_audio = 0.0
+    audio = projet.get("audio") or None
+    if audio and str(audio.get("dataUrl") or "").startswith("data:"):
+        import base64
+        entete, _, donnees = audio["dataUrl"].partition(",")
+        brut = base64.b64decode(donnees) if ";base64" in entete else urllib.parse.unquote_to_bytes(donnees)
+        nom_audio = re.sub(r"[^\w\-. ]", "_", os.path.basename(audio.get("fileName") or "musique.mp3")) or "musique.mp3"
+        chemin_audio = os.path.join(dest, nom_audio)
+        with open(chemin_audio, "wb") as f:
+            f.write(brut)
+        debut_piste = float(audio.get("startTime") or 0)
+        t_in, t_out = float(audio.get("trimIn") or 0), float(audio.get("trimOut") or 0)
+        if t_out > t_in:
+            # le studio a pu couper le début ou la fin de la musique : on fait pareil
+            base, ext = os.path.splitext(nom_audio)
+            coupe = base + "_coupe" + (ext if ext.lower() in (".mp3", ".wav", ".ogg", ".flac") else ".wav")
+            if couper_audio(chemin_audio, os.path.join(dest, coupe), t_in, t_out):
+                nom_audio = coupe
+            elif t_in > 0.05:
+                lignes.append("# Attention : la musique n'a pas pu être coupée (installez ffmpeg) ; elle démarre au début.")
+            fin_audio = debut_piste + (t_out - t_in)
+        lignes.append("%s musique   %s" % (texte_temps(debut_piste), nom_audio))
+    connus = ("dire", "ailes", "tourner", "yeux", "bec", "lumiere", "lumière", "animation", "son", "fin")
+    evts = sorted(projet.get("events") or [], key=lambda e: float(e.get("time") or 0))
+    dernier = 0.0
+    for e in evts:
+        t = float(e.get("time") or 0)
+        type_ = str(e.get("type") or "").strip()
+        param = str(e.get("param") or "").strip()
+        dernier = max(dernier, t)
+        ligne = ("%s %-9s %s" % (texte_temps(t), type_, param)).rstrip()
+        lignes.append(ligne if type_.lower() in connus else "# (non converti) " + ligne)
+    lignes.append(texte_temps(max(fin_audio, dernier + 1.0)) + " fin")
+    fichier_txt = os.path.join(dest, nom_base + ".txt")
+    with open(fichier_txt, "w", encoding="utf-8") as f:
+        f.write("\n".join(lignes) + "\n")
+    return fichier_txt
+
+
+def importer_attitune(fichier_att, dossier_dest_base):
+    """Reconnaît le format : vraie Attitune Kysoh (ZIP) ou Attitune Studio (JSON)."""
+    with open(fichier_att, "rb") as f:
+        debut = f.read(16).lstrip(b"\xef\xbb\xbf \t\r\n")
+    if debut.startswith(b"PK"):
+        return convertir_attitune(fichier_att, dossier_dest_base)
+    if debut.startswith(b"{"):
+        return convertir_attitune_studio(fichier_att, dossier_dest_base)
+    raise RuntimeError("ce fichier n'est ni une Attitune Kysoh (ZIP) ni une Attitune Studio (JSON)")
+
+
 # ============================================================
 #  Analyse d'une chorégraphie (texte -> liste d'événements)
 # ============================================================
@@ -726,6 +805,8 @@ class Telecommande:
                    command=lambda: self.lancer_tux("--list", "Vérification de la connexion", montrer=True)).pack(side="left", padx=4)
         ttk.Button(bas, text="Chorégraphies...", command=self.ouvrir_choreo).pack(side="left", padx=4)
         ttk.Button(bas, text="Studio d'Attitunes", command=self.ouvrir_studio).pack(side="left", padx=4)
+        ttk.Button(bas, text="Attitune Studio", command=lambda: self.ouvrir_studio("lancer-attitune-studio.sh")
+                   ).pack(side="left", padx=4)
         self.statut = ttk.Label(bas, text="Prêt", font=("DejaVu Sans", 11, "bold"))
         self.statut.pack(side="left", padx=20)
 
@@ -1123,19 +1204,34 @@ class Telecommande:
 
     def choreo_importer(self):
         f = filedialog.askopenfilename(parent=self.fen_choreo, title="Choisissez une Attitune",
-                                       filetypes=[("Attitune Kysoh", "*.att *.ATT")])
+                                       filetypes=[("Attitune (Kysoh ou Attitune Studio)", "*.att *.ATT")])
         if not f:
             return
-        try:
-            txt = convertir_attitune(f, os.path.join(DOSSIER, "attitunes"))
-            with open(txt, encoding="utf-8") as h:
+        self.vider_journal_choreo()
+        self.journal("Import de " + os.path.basename(f) + "...", "choreo")
+        self.fen_choreo.configure(cursor="watch")
+
+        # l'import se fait à côté : la fenêtre ne se bloque plus pendant ce temps
+        def travail():
+            try:
+                txt = importer_attitune(f, os.path.join(DOSSIER, "attitunes"))
+                with open(txt, encoding="utf-8") as h:
+                    contenu = h.read()
+            except Exception as e:
+                self.journal("Erreur à l'import : %s" % e, "choreo")
+                self.racine.after(0, lambda: self.fen_choreo.configure(cursor=""))
+                return
+
+            def afficher():
+                self.fen_choreo.configure(cursor="")
                 self.editeur.delete("1.0", "end")
-                self.editeur.insert("1.0", h.read())
-            self.choreo_titre(txt)
-            self.vider_journal_choreo()
-            self.journal("Attitune importée et enregistrée dans : " + txt, "choreo")
-        except Exception as e:
-            self.journal("Erreur à l'import : %s" % e, "choreo")
+                self.editeur.insert("1.0", contenu)
+                self.choreo_titre(txt)
+                self.journal("Attitune importée et enregistrée dans : " + txt, "choreo")
+
+            self.racine.after(0, afficher)
+
+        threading.Thread(target=travail, daemon=True).start()
 
     def choreo_jouer(self):
         self.vitesse_changee()
@@ -1276,11 +1372,11 @@ class Telecommande:
         threading.Thread(target=travail, daemon=True).start()
 
     # ---------- studio ----------
-    def ouvrir_studio(self):
-        lanceur = os.path.join(ICI, "lancer-studio.sh")
+    def ouvrir_studio(self, script="lancer-studio.sh"):
+        lanceur = os.path.join(ICI, script)
         try:
             subprocess.Popen(["bash", lanceur], cwd=DOSSIER)
-            self.journal("Ouverture du studio d'Attitunes (Chromium)...")
+            self.journal("Ouverture du studio...")
         except Exception as e:
             self.journal("Studio : %s" % e)
 

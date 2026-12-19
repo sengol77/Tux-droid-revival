@@ -16,10 +16,13 @@ ScayTux/
 │   ├── installer-linux.sh      à lancer UNE fois
 │   ├── tux-commande.py         la télécommande (même chose que Tux-Commande.ps1)
 │   ├── lancer-tux.sh           ouvre la télécommande
-│   ├── lancer-studio.sh        ouvre le studio dans Chromium
+│   ├── lancer-studio.sh        ouvre le studio d'Attitunes (pilote Tux) dans Chromium
+│   ├── lancer-attitune-studio.sh  ouvre le nouvel Attitune Studio
 │   ├── diagnostic-tux.sh       vérifie tout, sans rien changer
 │   └── prononciations.txt      corrections de prononciation de la voix
-├── studio/tux-attitunes-studio.html
+├── studio/
+│   ├── tux-attitunes-studio.html   studio d'Attitunes (fond clair, pilote le vrai Tux)
+│   └── attitune-studio.html        Attitune Studio (fond sombre, musique incluse dans le .att)
 ├── choregraphies/*.txt
 └── LISEZ-MOI-LINUX.md
 ```
@@ -52,7 +55,7 @@ Ensuite, **débranchez puis rebranchez le poisson** (ou redémarrez l'ordinateur
 2. Double-cliquez sur **Tux Droid**.
 3. Dans **Sortie son (le poisson)**, vérifiez que la sortie TuxDroid est choisie, puis cliquez sur **Tester le son** : un bip doit sortir de Tux.
 
-La télécommande a les mêmes boutons que sous Windows : mouvements, yeux et bec, lumière, animations, danse sur un MP3, parole, chorégraphies, import d'Attitunes `.att` et voix pour le studio. Le service de voix pour le studio fonctionne toujours sur `localhost:8765`.
+La télécommande a les mêmes boutons que sous Windows : mouvements, yeux et bec, lumière, animations, danse sur un MP3, parole, chorégraphies, import d'Attitunes `.att` (celles de Kysoh et celles d'Attitune Studio) et voix pour le studio. Le service de voix pour le studio fonctionne toujours sur `localhost:8765`.
 
 Quelques différences avec Windows :
 
@@ -66,6 +69,17 @@ Quelques différences avec Windows :
 ### Le studio d'Attitunes
 
 Il s'ouvre avec le bouton **Studio d'Attitunes**, ou le raccourci **Tux Droid Studio**. Il faut **Chromium** : Firefox ne sait pas parler au poisson (WebHID). Laissez la télécommande ouverte pour avoir les voix renforcées. Le bouton « Connecter le vrai Tux » fonctionne grâce à la règle udev.
+
+### Les deux studios
+
+| | Studio d'Attitunes (fond clair) | Attitune Studio (fond sombre) |
+| --- | --- | --- |
+| Raccourci | **Tux Droid Studio** | **Attitune Studio** |
+| Pilote le vrai Tux | Oui (Chromium) | Non |
+| Son `.att` | Vraie Attitune Kysoh (archive ZIP + sons WAV) | Son propre format (JSON, musique incluse) |
+| Navigateur | Chromium | Chromium ou Firefox |
+
+Les `.att` des deux studios ne sont **pas** interchangeables : chacun relit les siens. La télécommande, elle, importe les deux (Chorégraphies → « Importer une Attitune (.att)... ») : elle extrait la musique, la coupe comme dans le studio (grâce à ffmpeg) et prépare la chorégraphie pour que Tux la danse.
 
 ### Les deux sorties son du poisson
 

@@ -36,7 +36,7 @@ echo "Dossier ScayTux : $SCAYTUX"
 
 # ------------------------------------------------------------
 etape "1/5  Logiciels nécessaires (dépôts Debian)"
-PAQUETS="default-jdk maven python3 python3-tk python3-venv pulseaudio-utils alsa-utils mpv espeak-ng curl usbutils"
+PAQUETS="default-jdk maven python3 python3-tk python3-venv pulseaudio-utils alsa-utils mpv ffmpeg espeak-ng curl usbutils"
 echo "Paquets : $PAQUETS"
 sudo apt-get update && sudo apt-get install -y $PAQUETS || { pb "L'installation des paquets a échoué."; exit 1; }
 ok "Logiciels installés"
@@ -135,9 +135,19 @@ Icon=applications-multimedia
 Terminal=false
 Categories=AudioVideo;
 EOF
+cat > "$APPS/tux-droid-attitune-studio.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Attitune Studio
+Comment=Créer des chorégraphies pour Tux Droid (musique incluse dans le .att)
+Exec=bash "$ICI/lancer-attitune-studio.sh"
+Icon=applications-multimedia
+Terminal=false
+Categories=AudioVideo;
+EOF
 BUREAU="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Bureau")"
 if [ -d "$BUREAU" ]; then
-    for f in tux-droid.desktop tux-droid-studio.desktop; do
+    for f in tux-droid.desktop tux-droid-studio.desktop tux-droid-attitune-studio.desktop; do
         cp "$APPS/$f" "$BUREAU/$f"; chmod +x "$BUREAU/$f"
         gio set "$BUREAU/$f" metadata::trusted true 2>/dev/null || true
     done
