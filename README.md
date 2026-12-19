@@ -34,6 +34,8 @@ tuxdroid-revival/
 
 ## Installation
 
+> **Le plus simple** : téléchargez [ma version de ScayTux](https://github.com/sengol77/ScayTux), qui contient déjà les correctifs ci-dessous et la télécommande. Il suffit alors de compiler une fois avec `START_WINDOWS.bat`, puis de lancer `Lancer Tux.bat`. La méthode manuelle ci-dessous reste valable avec le ScayTux d'origine.
+
 ### 1. ScayTux
 
 1. Récupérez ScayTux (`git clone https://github.com/Scayar/ScayTux` ou le ZIP du dépôt).
