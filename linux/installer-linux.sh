@@ -36,7 +36,7 @@ echo "Dossier ScayTux : $SCAYTUX"
 
 # ------------------------------------------------------------
 etape "1/5  Logiciels nécessaires (dépôts Debian)"
-PAQUETS="default-jdk maven python3 python3-tk python3-venv pulseaudio-utils alsa-utils mpv ffmpeg espeak-ng curl usbutils"
+PAQUETS="default-jdk maven python3 python3-tk python3-venv pulseaudio-utils alsa-utils mpv ffmpeg espeak-ng curl usbutils fonts-noto-color-emoji"
 echo "Paquets : $PAQUETS"
 sudo apt-get update && sudo apt-get install -y $PAQUETS || { pb "L'installation des paquets a échoué."; exit 1; }
 ok "Logiciels installés"
