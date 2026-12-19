@@ -651,6 +651,7 @@ class Telecommande:
         self.processus = None          # commande ScayTux en cours (boutons)
         self.serveur = None            # ServeurTux (connexion permanente)
         self.serveur_pret = threading.Event()
+        self.verrou_serveur = threading.Lock()
         self.lecteurs = []             # sons en cours pendant une chorégraphie
         self.musique = None
         self.http = None
@@ -683,7 +684,8 @@ class Telecommande:
         try:
             while True:
                 zone, texte = self.file_messages.get_nowait()
-                if zone == "choreo" and hasattr(self, "journal_choreo"):
+                fen = getattr(self, "fen_choreo", None)
+                if zone == "choreo" and fen is not None and fen.winfo_exists():
                     w = self.journal_choreo
                     ligne = texte
                 else:
@@ -1020,6 +1022,10 @@ class Telecommande:
         return self.serveur is not None and self.serveur.poll() is None and self.serveur_pret.is_set()
 
     def demarrer_serveur(self):
+        with self.verrou_serveur:
+            return self._demarrer_serveur()
+
+    def _demarrer_serveur(self):
         if self.serveur_actif():
             return True
         if not self.pret_pour_java():
@@ -1172,8 +1178,12 @@ class Telecommande:
 
     def choreo_ouvrir(self):
         f = filedialog.askopenfilename(parent=self.fen_choreo, initialdir=self.dossier_choreo,
-                                       filetypes=[("Chorégraphie Tux", "*.txt"), ("Tous les fichiers", "*")])
-        if f:
+                                       filetypes=[("Chorégraphie ou Attitune", "*.txt *.att *.ATT"),
+                                                  ("Chorégraphie Tux", "*.txt"), ("Attitune", "*.att *.ATT"),
+                                                  ("Tous les fichiers", "*")])
+        if f and f.lower().endswith(".att"):
+            self.choreo_importer(f)
+        elif f:
             with open(f, encoding="utf-8-sig", errors="replace") as h:
                 contenu = h.read().replace("\r\n", "\n")
             self.editeur.delete("1.0", "end")
@@ -1202,9 +1212,10 @@ class Telecommande:
         self.editeur.delete("1.0", "end")
         self.editeur.insert("1.0", "\n".join(lignes))
 
-    def choreo_importer(self):
-        f = filedialog.askopenfilename(parent=self.fen_choreo, title="Choisissez une Attitune",
-                                       filetypes=[("Attitune (Kysoh ou Attitune Studio)", "*.att *.ATT")])
+    def choreo_importer(self, f=None):
+        if not f:
+            f = filedialog.askopenfilename(parent=self.fen_choreo, title="Choisissez une Attitune",
+                                           filetypes=[("Attitune (Kysoh ou Attitune Studio)", "*.att *.ATT")])
         if not f:
             return
         self.vider_journal_choreo()
@@ -1380,6 +1391,27 @@ class Telecommande:
         except Exception as e:
             self.journal("Studio : %s" % e)
 
+    # ---------- mouvements envoyés par Attitune Studio ----------
+    # Le studio envoie une action au format des chorégraphies (type + paramètre),
+    # par exemple « tourner » + « gauche 90 ». On la traduit comme une ligne de
+    # chorégraphie (avec la réouverture des yeux, la fermeture du bec, etc.)
+    # et on l'envoie à Tux par la connexion permanente.
+    def action_studio(self, type_, param):
+        if not self.pret_pour_java():
+            return False
+        if not self.serveur_actif() and not self.demarrer_serveur():
+            self.journal("Studio : connexion permanente impossible, Tux est-il allumé ?")
+        evts = analyser_choreo("0 %s %s" % (type_, param), DOSSIER, None, 3.0, 0.0, lambda m: None)
+        for e in evts:
+            if e["type"] != "tux":
+                continue
+            args = e["args_serveur"] if e.get("args_serveur") and self.serveur_actif() else e["args"]
+            if e["temps"] <= 0.01:
+                self.envoyer_tux(args)
+            else:
+                threading.Timer(e["temps"], self.envoyer_tux, [args]).start()
+        return True
+
     # ---------- service de voix pour le studio HTML ----------
     # Tant que la télécommande est ouverte, le studio peut lui demander une phrase :
     #   http://localhost:8765/voix?texte=...   ->  fichier WAV de la voix renforcée
@@ -1407,6 +1439,18 @@ class Telecommande:
                 u = urllib.parse.urlparse(self.path)
                 if u.path == "/ping":
                     self.entetes(200, "text/plain", 2); self.wfile.write(b"ok"); return
+                if u.path == "/connecter":
+                    ok = appli.pret_pour_java() and appli.demarrer_serveur()
+                    rep = b"ok" if ok else b"non"
+                    self.entetes(200, "text/plain", len(rep)); self.wfile.write(rep); return
+                if u.path == "/action":
+                    q = urllib.parse.parse_qs(u.query)
+                    type_ = q.get("type", [""])[0].strip().lower()
+                    param = q.get("param", [""])[0].strip()
+                    if type_ in ("ailes", "tourner", "yeux", "bec", "lumiere", "lumière", "animation", "dire"):
+                        ok = appli.action_studio(type_, param)
+                        rep = b"ok" if ok else b"non"
+                        self.entetes(200, "text/plain", len(rep)); self.wfile.write(rep); return
                 if u.path == "/voix" and appli.voix.disponible():
                     texte = urllib.parse.parse_qs(u.query).get("texte", [""])[0]
                     if texte:

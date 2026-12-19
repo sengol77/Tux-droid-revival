@@ -106,6 +106,9 @@
   <label class="btn" title="Zoom">🔍 <input type="range" id="zoom-slider" min="20" max="150" value="50" style="width:60px;"></label>
   <label class="btn" title="Durée totale (s)">⏱️ <input type="number" id="duration-input" value="60" min="10" max="600" style="width:52px; background:#14161a; color:#fff; border:1px solid var(--border); border-radius:4px; padding:2px 4px;">s</label>
   <div class="sep"></div>
+<label class="btn" title="Envoie les mouvements au vrai Tux par la télécommande (elle doit être ouverte)"><input type="checkbox" id="tux-actif" checked> 🐧 Faire bouger Tux</label>
+  <span id="tux-etat" style="font-size:12px; color:var(--muted);">télécommande fermée</span>
+  <div class="sep"></div>
 <label class="btn" title="Ouvrir un .att, un .txt ou un audio">📂 Ouvrir (.att / .txt) <input type="file" id="import-files" accept=".att,.txt,audio/*" multiple></label>
   <button id="btn-save-att" title="Enregistre la chorégraphie ET le son dans un seul fichier .att">📦 Sauver .att</button>
   <button class="primary" id="btn-export">💾 Exporter .txt</button>
@@ -133,7 +136,8 @@
   <aside>
     <h2 id="panel-title">Propriétés</h2>
     <div id="no-selection" class="hint">
-      • <strong>Ouverture rapide :</strong> Glissez-déposez directement votre fichier <code>.txt</code> <strong>et</strong> votre <code>.mp3</code> ensemble depuis l'explorateur Windows sur la grille !<br><br>
+      • <strong>Ouverture rapide :</strong> Glissez-déposez directement votre fichier <code>.txt</code> <strong>et</strong> votre <code>.mp3</code> ensemble depuis le gestionnaire de fichiers sur la grille !<br><br>
+      • <strong>Faire bouger Tux :</strong> ouvrez la télécommande, allumez Tux et laissez cochée la case « 🐧 Faire bouger Tux ». Pendant la lecture, et à chaque mouvement posé au clavier, Tux bouge pour de vrai.<br><br>
       • <strong>Couper l'audio :</strong> Cliquez sur la piste audio en bas et tirez ses poignées bleues gauche/droite.
     </div>
 
@@ -152,6 +156,7 @@
         <div class="hint" id="tts-duration-est">Durée vocale estimée : ~0.0 s</div>
         <button type="button" id="btn-test-tts">🔊 Tester la voix</button>
       </div>
+      <button type="button" id="btn-test-tux">🐧 Tester sur Tux</button>
       <button class="danger" id="btn-delete" style="margin-top:8px;">🗑️ Supprimer ce bloc</button>
     </div>
 
@@ -531,6 +536,7 @@ function addEvent(type, time, param) {
   events.push(ev);
   selectEvent(ev.id);
   renderTimeline();
+  return ev;
 }
 
 function updateAudioPanel() {
@@ -732,7 +738,15 @@ document.getElementById('btn-delete').addEventListener('click', () => {
 
 document.getElementById('btn-test-tts').addEventListener('click', () => {
   const ev = events.find(e => e.id === selectedId);
-  if (ev && ev.type === 'dire') speakText(ev.param);
+  if (ev && ev.type === 'dire') direTexte(ev.param);
+});
+
+document.getElementById('btn-test-tux').addEventListener('click', () => {
+  const ev = events.find(e => e.id === selectedId);
+  if (!ev) return;
+  if (!telecommandeOk) { alert('Ouvrez d\'abord la télécommande de Tux.'); return; }
+  if (ev.type === 'dire') direTexte(ev.param);
+  envoyerTux(ev, true);
 });
 
 function updatePlayhead() {
@@ -744,6 +758,7 @@ document.getElementById('ruler').addEventListener('click', (e) => {
   const rect = rulerMarks.getBoundingClientRect();
   currentTime = Math.max(0, Math.min(totalDuration, (e.clientX - rect.left) / pxPerSec));
   lastTickTime = currentTime;
+  debutLecture = currentTime;
   triggeredIds.clear();
   audioStartedInSession = false;
   if (audioPlayer && audioLoaded) {
@@ -764,6 +779,7 @@ function togglePlay() {
     document.getElementById('btn-play').textContent = '▶️ Lire';
     if (audioPlayer && audioLoaded) audioPlayer.pause();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (voixEnCours) voixEnCours.pause();
     clearInterval(playInterval);
   } else {
     isPlaying = true;
@@ -778,6 +794,8 @@ function togglePlay() {
     }
     
     lastTickTime = currentTime;
+    debutLecture = currentTime;
+    if (telecommandeOk) events.filter(e => e.type === 'dire').forEach(e => chargerVoix(e.param));
     const startTs = performance.now() - currentTime * 1000;
     
     playInterval = setInterval(() => {
@@ -798,9 +816,13 @@ function togglePlay() {
       }
       
       events.forEach(ev => {
-        if (ev.type === 'dire' && !triggeredIds.has(ev.id) && ev.time >= lastTickTime && ev.time <= currentTime + 0.08) {
+        if (triggeredIds.has(ev.id) || ev.time < debutLecture - 0.05) return;
+        if (ev.type === 'dire') {
+          if (ev.time <= currentTime + 0.08) { triggeredIds.add(ev.id); direTexte(ev.param); envoyerTux(ev); }
+        } else if (tuxActif() && ev.time <= currentTime + AVANCE_TUX) {
+          // les mouvements partent un peu en avance, pour compenser le délai de Tux
           triggeredIds.add(ev.id);
-          speakText(ev.param);
+          envoyerTux(ev);
         }
       });
       lastTickTime = currentTime;
@@ -821,6 +843,7 @@ function stopPlay() {
     audioPlayer.currentTime = audioTrimIn;
   }
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  if (typeof voixEnCours !== 'undefined' && voixEnCours) voixEnCours.pause();
   currentTime = 0;
   lastTickTime = 0;
   triggeredIds.clear();
@@ -994,12 +1017,12 @@ window.addEventListener('keydown', (e) => {
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   else if (e.code === 'Delete' && selectedId && selectedId !== 'AUDIO') { events = events.filter(x => x.id !== selectedId); selectEvent(null); renderTimeline(); }
-  else if (e.key.toLowerCase() === 'a') addEvent('ailes', currentTime, '');
-  else if (e.key.toLowerCase() === 'g') addEvent('tourner', currentTime, 'gauche 90');
-  else if (e.key.toLowerCase() === 'd') addEvent('tourner', currentTime, 'droite 90');
-  else if (e.key.toLowerCase() === 'y') addEvent('yeux', currentTime, 'cligner 2');
-  else if (e.key.toLowerCase() === 'b') addEvent('bec', currentTime, 'bavarder 3');
-  else if (e.key.toLowerCase() === 'l') addEvent('lumiere', currentTime, 'deux 255');
+  else if (e.key.toLowerCase() === 'a') poserEnDirect('ailes', '');
+  else if (e.key.toLowerCase() === 'g') poserEnDirect('tourner', 'gauche 90');
+  else if (e.key.toLowerCase() === 'd') poserEnDirect('tourner', 'droite 90');
+  else if (e.key.toLowerCase() === 'y') poserEnDirect('yeux', 'cligner 2');
+  else if (e.key.toLowerCase() === 'b') poserEnDirect('bec', 'bavarder 3');
+  else if (e.key.toLowerCase() === 'l') poserEnDirect('lumiere', 'deux 255');
 });
 
 document.getElementById('btn-export').addEventListener('click', () => {
@@ -1102,6 +1125,76 @@ handleMultipleFiles = async function(fileList) {
   }
   await origHandleFiles(fileList);
 };
+// ---------------------------------------------------------------
+//  Faire bouger le vrai Tux. Le studio envoie chaque action à la télécommande
+//  (service local, port 8765), qui la transmet à Tux par sa connexion permanente.
+//  Ajouté pour la version Linux de Tux-droid-revival.
+// ---------------------------------------------------------------
+const TELECOMMANDE = 'http://localhost:8765';
+const AVANCE_TUX = 0.2;          // secondes d'avance des mouvements (délai de Tux)
+let telecommandeOk = false;
+let connexionDemandee = false;
+let debutLecture = 0;
+let voixEnCours = null;
+const voixCache = {};
+
+function tuxActif() { return telecommandeOk && document.getElementById('tux-actif').checked; }
+
+async function verifierTelecommande() {
+  try {
+    const r = await fetch(TELECOMMANDE + '/ping', { cache: 'no-store' });
+    telecommandeOk = r.ok;
+  } catch (e) { telecommandeOk = false; }
+  const etat = document.getElementById('tux-etat');
+  etat.textContent = telecommandeOk ? 'télécommande ✓' : 'télécommande fermée';
+  etat.style.color = telecommandeOk ? '#10b981' : 'var(--muted)';
+  if (!telecommandeOk) { connexionDemandee = false; return; }
+  if (!connexionDemandee && document.getElementById('tux-actif').checked) {
+    connexionDemandee = true;              // ouvre la connexion permanente avec Tux à l'avance
+    fetch(TELECOMMANDE + '/connecter').catch(() => {});
+  }
+}
+
+function envoyerTux(ev, force) {
+  if (!ev || !telecommandeOk || (!force && !document.getElementById('tux-actif').checked)) return;
+  fetch(TELECOMMANDE + '/action?type=' + encodeURIComponent(ev.type) +
+        '&param=' + encodeURIComponent(ev.param || '')).catch(() => {});
+}
+
+function poserEnDirect(type, param) {
+  const ev = addEvent(type, currentTime, param);
+  triggeredIds.add(ev.id);       // déjà joué : la lecture ne le renverra pas
+  envoyerTux(ev);
+}
+
+// Voix renforcée de la télécommande (elle sort par Tux) ; sinon voix du navigateur
+function chargerVoix(texte) {
+  if (!voixCache[texte]) {
+    voixCache[texte] = fetch(TELECOMMANDE + '/voix?texte=' + encodeURIComponent(texte))
+      .then(r => { if (!r.ok) throw new Error('voix'); return r.blob(); })
+      .then(b => URL.createObjectURL(b))
+      .catch(() => { delete voixCache[texte]; return null; });
+  }
+  return voixCache[texte];
+}
+
+async function direTexte(texte) {
+  if (telecommandeOk) {
+    const url = await chargerVoix(texte);
+    if (url) {
+      if (voixEnCours) voixEnCours.pause();
+      voixEnCours = new Audio(url);
+      voixEnCours.play().catch(() => {});
+      return;
+    }
+  }
+  speakText(texte);
+}
+
+document.getElementById('tux-actif').addEventListener('change', () => { connexionDemandee = false; verifierTelecommande(); });
+verifierTelecommande();
+setInterval(verifierTelecommande, 3000);
+
 initTracks();
 renderTimeline();
 </script>

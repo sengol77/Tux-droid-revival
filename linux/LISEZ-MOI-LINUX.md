@@ -75,11 +75,13 @@ Il s'ouvre avec le bouton **Studio d'Attitunes**, ou le raccourci **Tux Droid St
 | | Studio d'Attitunes (fond clair) | Attitune Studio (fond sombre) |
 | --- | --- | --- |
 | Raccourci | **Tux Droid Studio** | **Attitune Studio** |
-| Pilote le vrai Tux | Oui (Chromium) | Non |
+| Pilote le vrai Tux | Oui, directement (Chromium) | Oui, par la télécommande ouverte (case « 🐧 Faire bouger Tux ») |
 | Son `.att` | Vraie Attitune Kysoh (archive ZIP + sons WAV) | Son propre format (JSON, musique incluse) |
 | Navigateur | Chromium | Chromium ou Firefox |
 
-Les `.att` des deux studios ne sont **pas** interchangeables : chacun relit les siens. La télécommande, elle, importe les deux (Chorégraphies → « Importer une Attitune (.att)... ») : elle extrait la musique, la coupe comme dans le studio (grâce à ffmpeg) et prépare la chorégraphie pour que Tux la danse.
+Dans Attitune Studio, Tux bouge pendant la lecture et à chaque mouvement posé au clavier (A, G, D, Y, B, L), à condition que la télécommande soit ouverte ; le bouton « 🐧 Tester sur Tux » essaie un bloc. Les phrases utilisent alors la voix française de la télécommande.
+
+Les `.att` des deux studios ne sont **pas** interchangeables : chacun relit les siens. La télécommande, elle, importe les deux (Chorégraphies → « Ouvrir... » ou « Importer une Attitune (.att)... ») : elle extrait la musique, la coupe comme dans le studio (grâce à ffmpeg) et prépare la chorégraphie pour que Tux la danse.
 
 ### Les deux sorties son du poisson
 

@@ -157,6 +157,8 @@ L'aperçu est indicatif : sur le vrai Tux, les durées peuvent varier un peu.
 
 `studio/attitune-studio.html` est un second éditeur, plus simple et à fond sombre : une piste par élément, une piste audio avec forme d'onde que l'on peut couper au début et à la fin, des raccourcis clavier pour poser les mouvements en écoutant la musique (A ailes, G/D tourner, Y yeux, B bec, L lumière), et l'export en `.txt` pour la télécommande.
 
+Si la télécommande Linux est ouverte, la case **« 🐧 Faire bouger Tux »** fait bouger le vrai Tux pendant la lecture et à chaque mouvement posé au clavier.
+
 Son bouton **« Sauver .att »** enregistre la chorégraphie **et la musique** dans un seul fichier. Attention : ce `.att` a son propre format (JSON), différent des Attitunes de Kysoh. Seul Attitune Studio le rouvre ; sous Linux, la télécommande sait aussi l'importer pour que Tux le danse.
 
 ## Conseils matériels

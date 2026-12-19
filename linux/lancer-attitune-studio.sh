@@ -1,6 +1,6 @@
 #!/bin/bash
 # Ouvre le nouvel « Attitune Studio » (fond sombre, musique incluse dans le .att).
-# Il ne pilote pas Tux directement : il fonctionne donc aussi dans Firefox.
+# Il fait bouger Tux en passant par la télécommande ouverte : il fonctionne donc aussi dans Firefox.
 ICI="$(cd "$(dirname "$0")" && pwd)"
 STUDIO="$(dirname "$ICI")/studio/attitune-studio.html"
 if [ ! -f "$STUDIO" ]; then
