@@ -1488,10 +1488,14 @@ function etat(t) {
 function rendreApercu(t) {
   const s = etat(t);
   const $ = (id) => document.getElementById(id);
-  const c = Math.cos(s.angle * Math.PI / 180);
-  const sx = Math.max(0.12, Math.abs(c));
+  // Rotation : le corps ne devient jamais un simple trait ; de trois-quarts et de
+  // profil, le visage glisse vers le côté où Tux regarde ; de dos, il disparaît.
+  const rad = s.angle * Math.PI / 180, c = Math.cos(rad), sn = Math.sin(rad);
+  const sx = 0.6 + 0.4 * Math.abs(c);
   $('corps-tournant').setAttribute('transform', 'translate(130 0) scale(' + sx.toFixed(3) + ' 1) translate(-130 0)');
-  $('face').style.opacity = c > 0 ? 1 : 0;
+  const fs = Math.max(0.45, Math.abs(c));
+  $('face').setAttribute('transform', 'translate(' + (sn * 30).toFixed(1) + ' 0) translate(130 0) scale(' + fs.toFixed(3) + ' 1) translate(-130 0)');
+  $('face').style.opacity = c > -0.2 ? 1 : 0;
   $('aile-g').setAttribute('transform', 'rotate(' + (s.aile * 40).toFixed(1) + ' 82 150)');
   $('aile-d').setAttribute('transform', 'rotate(' + (-s.aile * 40).toFixed(1) + ' 178 150)');
   const hp = (26 * s.ferme).toFixed(1);
