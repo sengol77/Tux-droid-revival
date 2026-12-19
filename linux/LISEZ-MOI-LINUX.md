@@ -75,6 +75,7 @@ Il s'ouvre avec le bouton **Studio d'Attitunes**, ou le raccourci **Tux Droid St
 | | Studio d'Attitunes (fond clair) | Attitune Studio (fond sombre) |
 | --- | --- | --- |
 | Raccourci | **Tux Droid Studio** | **Attitune Studio** |
+| Petit Tux animé à l'écran | Oui | Oui |
 | Pilote le vrai Tux | Oui, directement (Chromium) | Oui, par la télécommande ouverte (case « 🐧 Faire bouger Tux ») |
 | Enregistre ses `.att` | Au format Kysoh (archive ZIP + sons WAV) | Dans son propre format (JSON, musique incluse) |
 | Ouvre les `.att` | Kysoh seulement | **Les deux** : les siens et les vraies Attitunes Kysoh |

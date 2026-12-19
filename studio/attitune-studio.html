@@ -88,6 +88,10 @@
   .field textarea { resize: vertical; min-height: 70px; }
   .hint { font-size: 12px; color: var(--muted); background: #14161a; padding: 8px; border-radius: 5px; line-height: 1.4; }
   .shortcuts { margin-top: auto; font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 10px; }
+  /* Aperçu : le petit Tux animé (repris du studio d'Attitunes à fond clair) */
+  #apercu { position: relative; background: #e3e8ee; border-radius: 8px; padding: 6px 6px 2px; flex-shrink: 0; }
+  #apercu svg { display: block; width: 100%; height: 210px; }
+  #bulle { position: absolute; left: 8px; right: 8px; top: 6px; background: #fff; color: #222; border: 1px solid #c5ccd6; border-radius: 10px; padding: 5px 8px; font-size: 12.5px; display: none; box-shadow: 0 2px 6px rgba(0,0,0,.15); z-index: 2; }
   kbd { background: #14161a; border: 1px solid var(--border); padding: 1px 5px; border-radius: 3px; font-family: monospace; color: #fff; }
 </style>
 </head>
@@ -135,6 +139,39 @@
   </div>
 
   <aside>
+    <div id="apercu" title="Aperçu : ce que fait Tux à cet instant de la chorégraphie">
+      <div id="bulle"></div>
+      <svg id="tux" viewBox="0 0 260 300" aria-label="Aperçu de Tux">
+        <defs>
+          <filter id="lueur" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="4" result="flou"/>
+            <feMerge><feMergeNode in="flou"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <ellipse cx="130" cy="285" rx="80" ry="10" fill="#c7ced8"/>
+        <rect x="70" y="250" width="120" height="30" rx="12" fill="#3b3f45"/>
+        <g id="corps-tournant">
+          <g id="aile-g" transform="rotate(0 82 150)"><ellipse cx="66" cy="185" rx="20" ry="48" fill="#24272b"/></g>
+          <g id="aile-d" transform="rotate(0 178 150)"><ellipse cx="194" cy="185" rx="20" ry="48" fill="#24272b"/></g>
+          <ellipse cx="130" cy="180" rx="62" ry="80" fill="#24272b"/>
+          <g id="face">
+            <ellipse cx="130" cy="195" rx="44" ry="60" fill="#f5f2ec"/>
+            <circle id="led-g" cx="111" cy="118" r="15" fill="#4dabf7" opacity="0" filter="url(#lueur)"/>
+            <circle id="led-d" cx="149" cy="118" r="15" fill="#4dabf7" opacity="0" filter="url(#lueur)"/>
+            <circle cx="111" cy="118" r="12" fill="#fff" stroke="#24272b" stroke-width="2"/>
+            <circle cx="149" cy="118" r="12" fill="#fff" stroke="#24272b" stroke-width="2"/>
+            <circle cx="113" cy="120" r="5" fill="#24272b"/>
+            <circle cx="147" cy="120" r="5" fill="#24272b"/>
+            <rect id="paupiere-g" x="98" y="105" width="26" height="0" fill="#24272b"/>
+            <rect id="paupiere-d" x="136" y="105" width="26" height="0" fill="#24272b"/>
+            <path d="M112 140 Q130 132 148 140 L130 152 Z" fill="#f59f00"/>
+            <g id="bec-bas"><path d="M114 146 L146 146 L130 156 Z" fill="#e8590c"/></g>
+          </g>
+          <ellipse cx="108" cy="258" rx="22" ry="9" fill="#f59f00"/>
+          <ellipse cx="152" cy="258" rx="22" ry="9" fill="#f59f00"/>
+        </g>
+      </svg>
+    </div>
     <h2 id="panel-title">Propriétés</h2>
     <div id="no-selection" class="hint">
       • <strong>Ouverture rapide :</strong> Glissez-déposez directement votre fichier <code>.txt</code> <strong>et</strong> votre <code>.mp3</code> ensemble depuis le gestionnaire de fichiers sur la grille !<br><br>
@@ -745,9 +782,9 @@ document.getElementById('btn-test-tts').addEventListener('click', () => {
 document.getElementById('btn-test-tux').addEventListener('click', () => {
   const ev = events.find(e => e.id === selectedId);
   if (!ev) return;
-  if (!telecommandeOk) { alert('Ouvrez d\'abord la télécommande de Tux.'); return; }
+  animerApercu(ev);
   if (ev.type === 'dire') direTexte(ev.param);
-  envoyerTux(ev, true);
+  envoyerTux(ev, true);      // ne fait rien si la télécommande est fermée
 });
 
 function updatePlayhead() {
@@ -755,6 +792,7 @@ function updatePlayhead() {
   const t = (isPlaying && typeof retardSon === 'function') ? Math.max(0, currentTime - retardSon()) : currentTime;
   playhead.style.left = (LABEL_WIDTH + t * pxPerSec) + 'px';
   timeDisplay.textContent = t.toFixed(1) + ' s';
+  if (typeof rendreApercu === 'function' && !animationApercu) rendreApercu(t);
 }
 
 document.getElementById('ruler').addEventListener('click', (e) => {
@@ -1356,6 +1394,7 @@ function poserEnDirect(type, param) {
   const ev = addEvent(type, isPlaying ? Math.max(0, currentTime - retardSon()) : currentTime, param);
   triggeredIds.add(ev.id);       // déjà joué : la lecture ne le renverra pas
   envoyerTux(ev);
+  animerApercu(ev);
 }
 
 // Voix renforcée de la télécommande (elle sort par Tux) ; sinon voix du navigateur
@@ -1385,6 +1424,98 @@ async function direTexte(texte) {
 document.getElementById('tux-actif').addEventListener('change', () => { connexionDemandee = false; verifierTelecommande(); });
 verifierTelecommande();
 setInterval(verifierTelecommande, 3000);
+
+// ---------------------------------------------------------------
+//  Aperçu : le petit Tux animé, repris du studio d'Attitunes à fond clair.
+//  etat(t) calcule la pose de Tux à l'instant t d'après les blocs.
+// ---------------------------------------------------------------
+let animationApercu = null;
+
+function lireParam(ev) {
+  const m = String(ev.param || '').trim().split(/\s+/);
+  const n = parseInt(m[1], 10);
+  switch (ev.type) {
+    case 'tourner': return { sens: m[0] === 'droite' ? 'droite' : 'gauche', deg: isNaN(n) ? 90 : n };
+    case 'yeux': case 'bec': return { action: m[0] || '', n: isNaN(n) ? 3 : n };
+    case 'lumiere': return { oeil: m[0] || 'deux', int: isNaN(n) ? 255 : n };
+    default: return {};
+  }
+}
+
+function dureeApercu(ev, p) {
+  switch (ev.type) {
+    case 'ailes': return 2;
+    case 'tourner': return Math.max(0.3, p.deg / 360);
+    case 'yeux': return p.action === 'cligner' ? Math.max(0.4, p.n * 0.4) : 0.3;
+    case 'bec': return p.action === 'bavarder' ? Math.max(0.3, p.n * 0.3) : 0.3;
+    case 'dire': return Math.max(1, String(ev.param || '').split(/\s+/).filter(Boolean).length * 0.38 + 0.4);
+    default: return 0.3;
+  }
+}
+
+function etat(t) {
+  const s = { angle: 0, aile: 0, ferme: 0, bec: 0, ledG: 0, ledD: 0, bulle: '' };
+  let fermeBase = 0, becBase = 0;
+  for (const ev of [...events].sort((a, b) => a.time - b.time)) {
+    if (ev.time > t) break;
+    const p = lireParam(ev), d = dureeApercu(ev, p);
+    const q = Math.min(1, (t - ev.time) / d), actif = t < ev.time + d;
+    switch (ev.type) {
+      case 'tourner': s.angle += (p.sens === 'droite' ? 1 : -1) * p.deg * q; break;
+      case 'ailes': if (actif) s.aile = Math.abs(Math.sin(q * Math.PI * 2)); break;
+      case 'yeux':
+        if (p.action === 'ouvrir') fermeBase = 0;
+        else if (p.action === 'fermer') fermeBase = 1;
+        else if (actif) s.ferme = Math.abs(Math.sin(q * Math.PI * p.n));
+        break;
+      case 'bec':
+        if (p.action === 'ouvrir') becBase = 1;
+        else if (p.action === 'fermer') becBase = 0;
+        else if (actif) s.bec = Math.abs(Math.sin(q * Math.PI * p.n));
+        break;
+      case 'dire': if (actif) { s.bec = Math.max(s.bec, Math.abs(Math.sin((t - ev.time) * 9))); s.bulle = ev.param; } break;
+      case 'lumiere':
+        if (p.oeil !== 'droit') s.ledG = Math.max(0, Math.min(255, p.int)) / 255;
+        if (p.oeil !== 'gauche') s.ledD = Math.max(0, Math.min(255, p.int)) / 255;
+        break;
+    }
+  }
+  s.ferme = Math.max(s.ferme, fermeBase);
+  s.bec = Math.max(s.bec, becBase);
+  return s;
+}
+
+function rendreApercu(t) {
+  const s = etat(t);
+  const $ = (id) => document.getElementById(id);
+  const c = Math.cos(s.angle * Math.PI / 180);
+  const sx = Math.max(0.12, Math.abs(c));
+  $('corps-tournant').setAttribute('transform', 'translate(130 0) scale(' + sx.toFixed(3) + ' 1) translate(-130 0)');
+  $('face').style.opacity = c > 0 ? 1 : 0;
+  $('aile-g').setAttribute('transform', 'rotate(' + (s.aile * 40).toFixed(1) + ' 82 150)');
+  $('aile-d').setAttribute('transform', 'rotate(' + (-s.aile * 40).toFixed(1) + ' 178 150)');
+  const hp = (26 * s.ferme).toFixed(1);
+  $('paupiere-g').setAttribute('height', hp); $('paupiere-d').setAttribute('height', hp);
+  $('bec-bas').setAttribute('transform', 'translate(0 ' + (s.bec * 8).toFixed(1) + ')');
+  $('led-g').setAttribute('opacity', s.ledG.toFixed(2));
+  $('led-d').setAttribute('opacity', s.ledD.toFixed(2));
+  const bulle = $('bulle');
+  if (s.bulle) { bulle.style.display = 'block'; bulle.textContent = '« ' + s.bulle + ' »'; } else bulle.style.display = 'none';
+}
+
+// Hors lecture, rejoue un bloc dans l'aperçu (pose au clavier, « Tester sur Tux »)
+function animerApercu(ev) {
+  if (!ev || isPlaying) return;
+  if (animationApercu) cancelAnimationFrame(animationApercu);
+  const d = dureeApercu(ev, lireParam(ev)) + 0.3, debut = performance.now();
+  const pas = () => {
+    const e = (performance.now() - debut) / 1000;
+    if (e > d || isPlaying) { animationApercu = null; rendreApercu(currentTime); return; }
+    rendreApercu(ev.time + e);
+    animationApercu = requestAnimationFrame(pas);
+  };
+  animationApercu = requestAnimationFrame(pas);
+}
 
 initTracks();
 renderTimeline();
