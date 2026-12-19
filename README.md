@@ -159,7 +159,9 @@ L'aperçu est indicatif : sur le vrai Tux, les durées peuvent varier un peu.
 
 Si la télécommande Linux est ouverte, la case **« 🐧 Faire bouger Tux »** fait bouger le vrai Tux pendant la lecture et à chaque mouvement posé au clavier.
 
-Son bouton **« Sauver .att »** enregistre la chorégraphie **et la musique** dans un seul fichier. Attention : ce `.att` a son propre format (JSON), différent des Attitunes de Kysoh. Seul Attitune Studio le rouvre ; sous Linux, la télécommande sait aussi l'importer pour que Tux le danse.
+Son bouton **« Sauver .att »** enregistre la chorégraphie **et la musique** dans un seul fichier. Attention : ce `.att` a son propre format (JSON), différent des Attitunes de Kysoh. Attitune Studio le rouvre, et sous Linux la télécommande sait aussi l'importer pour que Tux le danse ; le studio clair, lui, ne l'ouvre pas.
+
+Attitune Studio ouvre aussi les **vraies Attitunes de Kysoh** (et celles exportées par le studio clair) : les commandes sont traduites et tous les sons réunis sur sa piste audio. Si la musique arrive en retard sur la tête de lecture, réglez **« 🔈 Retard du son »** (environ 0,6 s sur mon PC sous Linux).
 
 ## Conseils matériels
 

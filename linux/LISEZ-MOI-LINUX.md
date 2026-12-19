@@ -76,12 +76,15 @@ Il s'ouvre avec le bouton **Studio d'Attitunes**, ou le raccourci **Tux Droid St
 | --- | --- | --- |
 | Raccourci | **Tux Droid Studio** | **Attitune Studio** |
 | Pilote le vrai Tux | Oui, directement (Chromium) | Oui, par la télécommande ouverte (case « 🐧 Faire bouger Tux ») |
-| Son `.att` | Vraie Attitune Kysoh (archive ZIP + sons WAV) | Son propre format (JSON, musique incluse) |
+| Enregistre ses `.att` | Au format Kysoh (archive ZIP + sons WAV) | Dans son propre format (JSON, musique incluse) |
+| Ouvre les `.att` | Kysoh seulement | **Les deux** : les siens et les vraies Attitunes Kysoh |
 | Navigateur | Chromium | Chromium ou Firefox |
 
 Dans Attitune Studio, Tux bouge pendant la lecture et à chaque mouvement posé au clavier (A, G, D, Y, B, L), à condition que la télécommande soit ouverte ; le bouton « 🐧 Tester sur Tux » essaie un bloc. Les phrases utilisent alors la voix française de la télécommande.
 
-Les `.att` des deux studios ne sont **pas** interchangeables : chacun relit les siens. La télécommande, elle, importe les deux (Chorégraphies → « Ouvrir... » ou « Importer une Attitune (.att)... ») : elle extrait la musique, la coupe comme dans le studio (grâce à ffmpeg) et prépare la chorégraphie pour que Tux la danse.
+**Attitune Studio ouvre aussi les vraies Attitunes Kysoh** et celles du studio clair : les commandes sont traduites, et tous les sons sont réunis sur sa piste audio. Un message en haut résume ce qui a été converti. « 📦 Sauver .att » les enregistre ensuite dans son propre format. Le studio clair, lui, n'ouvre pas les `.att` d'Attitune Studio.
+
+**Musique en retard sur la tête de lecture rouge ?** Le son met un peu de temps à sortir du poisson. Indiquez ce retard dans **« 🔈 Retard du son »** (environ 0,6 s sur mon PC) : la tête de lecture, la pose au clavier et les mouvements de Tux se calent alors sur ce que vous entendez. Le réglage est retenu. La télécommande, elle, importe les deux (Chorégraphies → « Ouvrir... » ou « Importer une Attitune (.att)... ») : elle extrait la musique, la coupe comme dans le studio (grâce à ffmpeg) et prépare la chorégraphie pour que Tux la danse.
 
 ### Les deux sorties son du poisson
 

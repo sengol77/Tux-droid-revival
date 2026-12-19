@@ -108,6 +108,7 @@
   <div class="sep"></div>
 <label class="btn" title="Envoie les mouvements au vrai Tux par la télécommande (elle doit être ouverte)"><input type="checkbox" id="tux-actif" checked> 🐧 Faire bouger Tux</label>
   <span id="tux-etat" style="font-size:12px; color:var(--muted);">télécommande fermée</span>
+  <label class="btn" title="Retard du son (secondes) : si la musique sort de Tux après la tête de lecture rouge, indiquez ce retard (ex. 1.0).&#10;La tête de lecture, la pose au clavier et les mouvements de Tux se calent alors sur ce que vous entendez.">🔈 Retard du son <input type="number" id="retard-son" value="0" step="0.1" min="0" max="3" style="width:52px; background:#14161a; color:#fff; border:1px solid var(--border); border-radius:4px; padding:2px 4px;">s</label>
   <div class="sep"></div>
 <label class="btn" title="Ouvrir un .att, un .txt ou un audio">📂 Ouvrir (.att / .txt) <input type="file" id="import-files" accept=".att,.txt,audio/*" multiple></label>
   <button id="btn-save-att" title="Enregistre la chorégraphie ET le son dans un seul fichier .att">📦 Sauver .att</button>
@@ -750,8 +751,10 @@ document.getElementById('btn-test-tux').addEventListener('click', () => {
 });
 
 function updatePlayhead() {
-  playhead.style.left = (LABEL_WIDTH + currentTime * pxPerSec) + 'px';
-  timeDisplay.textContent = currentTime.toFixed(1) + ' s';
+  // pendant la lecture, on montre ce que l'on entend (réglage « Retard du son »)
+  const t = (isPlaying && typeof retardSon === 'function') ? Math.max(0, currentTime - retardSon()) : currentTime;
+  playhead.style.left = (LABEL_WIDTH + t * pxPerSec) + 'px';
+  timeDisplay.textContent = t.toFixed(1) + ' s';
 }
 
 document.getElementById('ruler').addEventListener('click', (e) => {
@@ -759,7 +762,7 @@ document.getElementById('ruler').addEventListener('click', (e) => {
   currentTime = Math.max(0, Math.min(totalDuration, (e.clientX - rect.left) / pxPerSec));
   lastTickTime = currentTime;
   debutLecture = currentTime;
-  triggeredIds.clear();
+  triggeredIds.clear(); voixJouees.clear();
   audioStartedInSession = false;
   if (audioPlayer && audioLoaded) {
     const effDur = getEffectiveAudioDuration();
@@ -776,6 +779,7 @@ document.getElementById('ruler').addEventListener('click', (e) => {
 function togglePlay() {
   if (isPlaying) {
     isPlaying = false;
+    currentTime = Math.max(0, currentTime - retardSon());
     document.getElementById('btn-play').textContent = '▶️ Lire';
     if (audioPlayer && audioLoaded) audioPlayer.pause();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
@@ -815,12 +819,16 @@ function togglePlay() {
         }
       }
       
+      const entendu = currentTime - retardSon();   // ce que l'on entend vraiment à cet instant
       events.forEach(ev => {
-        if (triggeredIds.has(ev.id) || ev.time < debutLecture - 0.05) return;
-        if (ev.type === 'dire') {
-          if (ev.time <= currentTime + 0.08) { triggeredIds.add(ev.id); direTexte(ev.param); envoyerTux(ev); }
-        } else if (tuxActif() && ev.time <= currentTime + AVANCE_TUX) {
-          // les mouvements partent un peu en avance, pour compenser le délai de Tux
+        if (ev.time < debutLecture - 0.05) return;
+        // la voix part avec la musique (même chemin du son)
+        if (ev.type === 'dire' && !voixJouees.has(ev.id) && ev.time <= currentTime + 0.08) {
+          voixJouees.add(ev.id);
+          direTexte(ev.param);
+        }
+        // les mouvements partent un peu en avance sur le son entendu (délai de Tux)
+        if (tuxActif() && !triggeredIds.has(ev.id) && ev.time <= entendu + AVANCE_TUX) {
           triggeredIds.add(ev.id);
           envoyerTux(ev);
         }
@@ -846,7 +854,7 @@ function stopPlay() {
   if (typeof voixEnCours !== 'undefined' && voixEnCours) voixEnCours.pause();
   currentTime = 0;
   lastTickTime = 0;
-  triggeredIds.clear();
+  triggeredIds.clear(); voixJouees.clear();
   updatePlayhead();
 }
 
@@ -1081,10 +1089,177 @@ document.getElementById('btn-save-att').addEventListener('click', async () => {
   a.click();
 });
 
-// Ouverture d'un fichier .att complet
+// ---------------------------------------------------------------
+//  Vraies Attitunes de Kysoh (.att = archive ZIP : scene.xml + wavs/*.wav),
+//  y compris celles exportées par le studio d'Attitunes à fond clair.
+//  Les commandes sont traduites comme dans ce studio ; tous les sons sont
+//  réunis en une seule piste audio, placée sur la timeline.
+// ---------------------------------------------------------------
+async function lireZip(buffer) {
+  const v = new DataView(buffer), u8 = new Uint8Array(buffer);
+  let fin = -1;
+  for (let i = buffer.byteLength - 22; i >= Math.max(0, buffer.byteLength - 65557); i--) {
+    if (v.getUint32(i, true) === 0x06054b50) { fin = i; break; }
+  }
+  if (fin < 0) throw new Error("archive ZIP illisible");
+  const nb = v.getUint16(fin + 10, true);
+  let pos = v.getUint32(fin + 16, true);
+  const entrees = {};
+  const latin = new TextDecoder('latin1'), utf8 = new TextDecoder('utf-8');
+  for (let k = 0; k < nb; k++) {
+    if (v.getUint32(pos, true) !== 0x02014b50) break;
+    const drapeaux = v.getUint16(pos + 8, true), methode = v.getUint16(pos + 10, true);
+    const taille = v.getUint32(pos + 20, true);
+    const ln = v.getUint16(pos + 28, true), lx = v.getUint16(pos + 30, true), lc = v.getUint16(pos + 32, true);
+    const local = v.getUint32(pos + 42, true);
+    const nomBrut = u8.subarray(pos + 46, pos + 46 + ln);
+    const nom = (drapeaux & 0x800 ? utf8 : latin).decode(nomBrut);
+    pos += 46 + ln + lx + lc;
+    if (nom.endsWith('/') || nom.endsWith('\\')) continue;
+    const debut = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+    const donnees = u8.slice(debut, debut + taille);
+    let contenu;
+    if (methode === 0) contenu = donnees;
+    else if (methode === 8) {
+      const flux = new Blob([donnees]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      contenu = new Uint8Array(await new Response(flux).arrayBuffer());
+    } else continue;
+    entrees[nom.replace(/\\/g, '/')] = contenu;
+  }
+  return entrees;
+}
+
+function wavDepuisBuffer(buf) {
+  const n = buf.length, taux = buf.sampleRate;
+  const sortie = new DataView(new ArrayBuffer(44 + n * 2));
+  const ecr = (o, t) => { for (let i = 0; i < t.length; i++) sortie.setUint8(o + i, t.charCodeAt(i)); };
+  ecr(0, 'RIFF'); sortie.setUint32(4, 36 + n * 2, true); ecr(8, 'WAVE'); ecr(12, 'fmt ');
+  sortie.setUint32(16, 16, true); sortie.setUint16(20, 1, true); sortie.setUint16(22, 1, true);
+  sortie.setUint32(24, taux, true); sortie.setUint32(28, taux * 2, true); sortie.setUint16(32, 2, true);
+  sortie.setUint16(34, 16, true); ecr(36, 'data'); sortie.setUint32(40, n * 2, true);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) { const x = Math.max(-1, Math.min(1, d[i])); sortie.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7FFF, true); }
+  return new Blob([sortie], { type: 'audio/wav' });
+}
+
+async function loadKysohAtt(file) {
+  const fichiers = await lireZip(await file.arrayBuffer());
+  let scene = null;
+  const wavs = {};
+  for (const [nom, contenu] of Object.entries(fichiers)) {
+    const court = nom.split('/').pop();
+    if (/^scene\.xml$/i.test(court)) scene = new TextDecoder('utf-8').decode(contenu);
+    else if (/\.wav$/i.test(court)) wavs[court.toLowerCase()] = contenu;
+  }
+  if (!scene) throw new Error("scene.xml introuvable dans ce fichier .att");
+  const xml = new DOMParser().parseFromString(scene, 'application/xml');
+  const val = (el, nom) => { const x = el.getElementsByTagName(nom)[0]; return x ? x.textContent.trim() : ''; };
+  const entete = xml.getElementsByTagName('header')[0];
+  const titre = (entete && val(entete, 'name')) || file.name.replace(/\.att$/i, '');
+  const longueur = entete ? (parseFloat(val(entete, 'length')) || 0) : 0;
+  const timeline = xml.getElementsByTagName('timeline')[0];
+  const nouveaux = [], sons = [];
+  let derniereAile = -10, ignores = 0, id = 1;
+  const ajout = (type, t, param) => nouveaux.push({ id: id++, time: Math.round(t * 10) / 10, type, param: param || '' });
+  for (const bloc of (timeline ? Array.from(timeline.children) : [])) {
+    const cmd = val(bloc, 'cmd').toLowerCase();
+    const t = parseFloat(val(bloc, 'start_time')) || 0;
+    const d = parseFloat(val(bloc, 'duration')) || 0;
+    const n = Math.round(parseFloat(val(bloc, 'count')) || 0);
+    if (cmd === 'wav_play') { const w = wavs[val(bloc, 'wav_name').toLowerCase()]; if (w) sons.push({ t, w }); else ignores++; }
+    else if (cmd.startsWith('tts')) { const txt = val(bloc, 'text') || val(bloc, 'sentence'); if (txt) ajout('dire', t, txt); else ignores++; }
+    else if (/^(wing|flipper)/.test(cmd)) {
+      if (/down|off|stop/.test(cmd)) continue;
+      const fois = n > 0 ? Math.ceil(n / 4) : 1;
+      for (let i = 0; i < fois; i++) { const ti = t + 2 * i; if (ti - derniereAile >= 1.8) { ajout('ailes', ti); derniereAile = ti; } }
+    }
+    else if (cmd.startsWith('eye')) {
+      if (/open/.test(cmd)) ajout('yeux', t, 'ouvrir');
+      else if (/close/.test(cmd)) ajout('yeux', t, 'fermer');
+      else if (!/off|stop/.test(cmd)) ajout('yeux', t, 'cligner ' + Math.max(1, n));
+    }
+    else if (cmd.startsWith('mouth')) {
+      if (/open/.test(cmd)) ajout('bec', t, 'ouvrir');
+      else if (/close/.test(cmd)) ajout('bec', t, 'fermer');
+      else if (!/off|stop/.test(cmd)) ajout('bec', t, 'bavarder ' + Math.max(1, n));
+    }
+    else if (cmd.startsWith('spin')) {
+      if (/off|stop/.test(cmd)) continue;
+      const sens = /r(ight)?_|right|spinr/.test(cmd) ? 'droite' : 'gauche';
+      const deg = n > 0 ? n * 90 : Math.max(90, Math.round(Math.max(0.5, d) * 240 / 90) * 90);
+      ajout('tourner', t, sens + ' ' + deg);
+    }
+    else if (cmd.startsWith('led')) {
+      const oeil = /^ledl|left/.test(cmd) ? 'gauche' : /^ledr|right/.test(cmd) ? 'droit' : 'deux';
+      if (/off/.test(cmd)) ajout('lumiere', t, oeil + ' 0');
+      else if (/blink|pulse|fade/.test(cmd)) {
+        const pas = 0.25;
+        let etapes = Math.max(2, Math.floor(Math.max(d, 0.6) / pas));
+        if (n > 0) etapes = Math.min(etapes, n);
+        for (let i = 0; i < etapes; i++) ajout('lumiere', t + pas * i, oeil + (i % 2 ? ' 0' : ' 255'));
+        ajout('lumiere', t + pas * etapes, oeil + ' 0');
+      }
+      else ajout('lumiere', t, oeil + ' 255');
+    }
+    else ignores++;
+  }
+
+  // tous les sons réunis en une seule piste (le studio n'a qu'une piste audio)
+  stopPlay();
+  destroyAudioPlayer();
+  audioFileName = ''; currentAudioFile = null; audioStartTime = 0;
+  let fichierAudio = null, debutAudio = 0;
+  if (sons.length) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const decodes = [];
+    for (const s of sons) {
+      try { decodes.push({ t: s.t, b: await ctx.decodeAudioData(s.w.slice().buffer) }); } catch (e) { ignores++; }
+    }
+    await ctx.close();
+    if (decodes.length) {
+      debutAudio = Math.min(...decodes.map(x => x.t));
+      const taux = 22050;
+      const fin = Math.max(...decodes.map(x => x.t - debutAudio + x.b.duration));
+      const mix = new OfflineAudioContext(1, Math.ceil(fin * taux) + taux, taux);
+      for (const x of decodes) {
+        const src = mix.createBufferSource(); src.buffer = x.b; src.connect(mix.destination); src.start(x.t - debutAudio);
+      }
+      const rendu = await mix.startRendering();
+      fichierAudio = new File([wavDepuisBuffer(rendu)], titre.replace(/[\\/:*?"<>|]/g, '_') + '.wav', { type: 'audio/wav' });
+    }
+  }
+
+  events = nouveaux;
+  nextId = id;
+  totalDuration = Math.max(30, Math.ceil(Math.max(longueur, ...nouveaux.map(e => e.time + 1))));
+  document.getElementById('duration-input').value = totalDuration;
+  if (fichierAudio) {
+    audioStartTime = Math.round(debutAudio * 10) / 10;
+    await loadAudioFile(fichierAudio);
+  } else {
+    document.getElementById('audio-name').textContent = 'Aucun audio';
+    document.getElementById('audio-name').style.color = 'var(--muted)';
+  }
+  selectEvent(null);
+  renderTimeline();
+  document.getElementById('audio-alert-text').textContent = '✅ Attitune Kysoh « ' + titre + ' » ouverte : ' + nouveaux.length + ' blocs, ' +
+    sons.length + ' son(s) réunis sur la piste audio' + (ignores ? ', ' + ignores + ' commande(s) sans équivalent ignorée(s)' : '') +
+    '. « 📦 Sauver .att » l\'enregistrera au format de ce studio.';
+  document.getElementById('audio-alert').style.display = 'flex';
+}
+
+// Ouverture d'un fichier .att complet (format de ce studio, ou vraie Attitune Kysoh)
 async function loadAttFile(file) {
+  const tete = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  if (tete[0] === 0x50 && tete[1] === 0x4B) {          // « PK » : archive ZIP de Kysoh
+    try { await loadKysohAtt(file); }
+    catch (e) { alert("Impossible d'ouvrir cette Attitune Kysoh : " + e.message); }
+    return;
+  }
   const text = await file.text();
-  const projet = JSON.parse(text);
+  let projet;
+  try { projet = JSON.parse(text); }
+  catch (e) { alert("Ce fichier .att n'est ni une Attitune de ce studio ni une Attitune Kysoh."); return; }
   stopPlay();
   destroyAudioPlayer();
 
@@ -1131,7 +1306,23 @@ handleMultipleFiles = async function(fileList) {
 //  Ajouté pour la version Linux de Tux-droid-revival.
 // ---------------------------------------------------------------
 const TELECOMMANDE = 'http://localhost:8765';
-const AVANCE_TUX = 0.2;          // secondes d'avance des mouvements (délai de Tux)
+const voixJouees = new Set();
+
+const AVANCE_TUX = 0.2;          // les mouvements partent 0,2 s avant le son entendu (délai de Tux)
+
+// Réglage « Retard du son » : temps que met la musique à sortir de Tux.
+// Il est retenu d'une fois sur l'autre.
+function retardSon() {
+  const v = parseFloat(String(document.getElementById('retard-son').value).replace(',', '.'));
+  return isNaN(v) ? 0 : Math.max(0, Math.min(3, v));
+}
+try {
+  const memo = localStorage.getItem('tux-retard-son');
+  if (memo !== null) document.getElementById('retard-son').value = memo;
+} catch (e) {}
+document.getElementById('retard-son').addEventListener('change', () => {
+  try { localStorage.setItem('tux-retard-son', String(retardSon())); } catch (e) {}
+});
 let telecommandeOk = false;
 let connexionDemandee = false;
 let debutLecture = 0;
@@ -1162,7 +1353,7 @@ function envoyerTux(ev, force) {
 }
 
 function poserEnDirect(type, param) {
-  const ev = addEvent(type, currentTime, param);
+  const ev = addEvent(type, isPlaying ? Math.max(0, currentTime - retardSon()) : currentTime, param);
   triggeredIds.add(ev.id);       // déjà joué : la lecture ne le renverra pas
   envoyerTux(ev);
 }
