@@ -455,7 +455,7 @@ async function importerAtt(fichier) {
         ajout("tourner", t, { sens, deg });
       }
       else if (cmd.startsWith("led")) {
-        const oeil = /left/.test(cmd) ? "gauche" : /right/.test(cmd) ? "droit" : "deux";
+        const oeil = /^ledl|left/.test(cmd) ? "gauche" : /^ledr|right/.test(cmd) ? "droit" : "deux";
         if (/off/.test(cmd)) ajout("lumiere", t, { oeil, int: 0 });
         else if (/blink|pulse|fade/.test(cmd)) {
           const pas = 0.25;
@@ -1167,9 +1167,11 @@ $("f-dossier").addEventListener("change", async (e) => {
 // ---------------------------------------------------------------
 //  Export au format Attitune de Kysoh (.att)
 //  Archive ZIP : <nom>\scene.xml + <nom>\wavs\*.wav (8000 Hz, 8 bits, mono),
-//  comme les Attitunes d'origine. Commandes vérifiées sur les Attitunes de
-//  Kysoh : wav_play, wings_on, mouth_on, mouth_close, leds_on, leds_blink.
-//  Les autres (yeux, rotation, parole) suivent la même logique de nommage.
+//  comme les Attitunes d'origine. Noms et paramètres des commandes vérifiés
+//  dans le code du logiciel TuxBox de Kysoh (AttituneToMacroDecl.py) :
+//  wav_play, wings_on/up/down, mouth_on/open/close, eyes_on/open/close,
+//  spinl_on/spinr_on (count = quarts de tour, speed), leds/ledl/ledr_on/off,
+//  leds_blink, tts_play (text, speaker 1 = Bruno8k, pitch).
 // ---------------------------------------------------------------
 function echapXml(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
@@ -1203,7 +1205,7 @@ $("b-att").addEventListener("click", async () => {
   const wavs = {};            // nom dans l'Attitune -> { blob, duree }
   const blocsXml = [];
   let fin = 0, ignores = 0;
-  const f = (nom, val) => "<" + nom + ' type="float">' + val + "</" + nom + ">";
+  const f = (nom, val) => "<" + nom + ' type="float">' + (Math.round(val * 1000) / 1000) + "</" + nom + ">";
   const i_ = (nom, val) => "<" + nom + ' type="int">' + val + "</" + nom + ">";
   const s_ = (nom, val) => "<" + nom + ' type="str">' + echapXml(val) + "</" + nom + ">";
   const ajouter = (t, cmd, duree, extra) => {
@@ -1234,7 +1236,7 @@ $("b-att").addEventListener("click", async () => {
             const nom = await wavDe(fv, "voix_" + slugVoix(p.texte));
             ajouter(t, "wav_play", wavs[nom].duree, s_("wav_name", nom));
           } else {
-            ajouter(t, "tts", Math.max(1, mots * 0.38), s_("text", p.texte) + s_("locutor", "Bruno") + i_("pitch", 100));
+            ajouter(t, "tts_play", Math.max(1, mots * 0.38), s_("text", p.texte) + i_("speaker", 1) + i_("pitch", 100));   // speaker 1 = Bruno8k (français)
           }
           ajouter(t, "mouth_on", mots * 0.195, i_("count", mots));
           break;
@@ -1242,7 +1244,7 @@ $("b-att").addEventListener("click", async () => {
         case "ailes": ajouter(t, "wings_on", 1.8, i_("count", 4)); break;
         case "tourner": {
           const q = Math.max(1, Math.round((p.deg || 180) / 90));
-          ajouter(t, p.sens === "droite" ? "spinr_on" : "spinl_on", q * 0.25, i_("count", q) + i_("speed", 5));
+          ajouter(t, p.sens === "droite" ? "spinr_on" : "spinl_on", q * 0.45, i_("count", q) + i_("speed", 5));
           break;
         }
         case "yeux":
@@ -1255,7 +1257,10 @@ $("b-att").addEventListener("click", async () => {
           else if (p.action === "fermer") ajouter(t, "mouth_close", 0.3);
           else ajouter(t, "mouth_on", (p.n || 4) * 0.195, i_("count", p.n || 4));
           break;
-        case "lumiere": ajouter(t, p.int > 0 ? "leds_on" : "leds_off", 0.3); break;
+        case "lumiere": {
+          const c = p.oeil === "gauche" ? "ledl" : p.oeil === "droit" ? "ledr" : "leds";
+          ajouter(t, c + (p.int > 0 ? "_on" : "_off"), 0.3); break;
+        }
         default: ignores++;            // animations ScayTux et « fin » : pas d'équivalent Kysoh
       }
     }

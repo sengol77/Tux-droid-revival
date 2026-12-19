@@ -989,7 +989,7 @@ function Convertir-Attitune([string]$fichierAtt) {
         }
         elseif ($cmd -like 'led*') {
             $oeil = 'deux'
-            if ($cmd -match 'left') { $oeil = 'gauche' } elseif ($cmd -match 'right') { $oeil = 'droit' }
+            if ($cmd -match '^ledl|left') { $oeil = 'gauche' } elseif ($cmd -match '^ledr|right') { $oeil = 'droit' }
             if ($cmd -match 'off') { Ajouter $t "$tt lumiere   $oeil 0" }
             elseif ($cmd -match 'blink|pulse|fade') {
                 # Tux ne peut pas recevoir 50 ordres par seconde : un clignotement toutes les 0,4 s
