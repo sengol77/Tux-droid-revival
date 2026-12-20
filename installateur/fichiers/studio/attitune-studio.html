@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Attitune Studio - Tux Droid Revival</title>
+<style>
+  :root {
+    --bg: #181a1f; --panel: #21252b; --border: #333842; --text: #e6e6e6; --muted: #9da5b4;
+    --accent: #3b82f6; --playhead: #ef4444;
+    --c-dire: #8b5cf6; --c-ailes: #10b981; --c-tourner: #f59e0b;
+    --c-yeux: #06b6d4; --c-bec: #ec4899; --c-lumiere: #eab308; --c-anim: #6366f1;
+    --c-audio: #0ea5e9;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  
+  /* Barre d'outils supérieure */
+  header { background: var(--panel); border-bottom: 1px solid var(--border); padding: 10px 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 10px 0 0; color: #fff; display: flex; align-items: center; gap: 8px; }
+  button, label.btn { background: #2c313a; color: var(--text); border: 1px solid var(--border); padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  button:hover, label.btn:hover { background: #383e4a; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #2563eb; }
+  button.danger { background: #7f1d1d; border-color: #991b1b; }
+  button.danger:hover { background: #991b1b; }
+  input[type="file"] { display: none; }
+  .sep { width: 1px; height: 24px; background: var(--border); margin: 0 2px; }
+  #time-display { font-family: monospace; font-size: 15px; background: #111317; padding: 5px 10px; border-radius: 5px; border: 1px solid var(--border); min-width: 80px; text-align: center; }
+
+  /* Bandeau d'alerte audio */
+  #audio-alert { display: none; background: #78350f; color: #fef3c7; padding: 6px 16px; font-size: 13px; border-bottom: 1px solid #92400e; align-items: center; justify-content: space-between; }
+
+  /* Zone principale */
+  .main { display: flex; flex: 1; overflow: hidden; }
+  
+  /* Timeline */
+  .timeline-wrapper { flex: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  .timeline-scroll { flex: 1; overflow: auto; position: relative; }
+  .timeline-grid { position: relative; min-height: 100%; }
+  
+  .ruler { height: 28px; background: #14161a; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20; display: flex; cursor: pointer; }
+  .track-header-spacer { width: 195px; flex-shrink: 0; background: #14161a; border-right: 1px solid var(--border); position: sticky; left: 0; z-index: 25; display: flex; align-items: center; padding-left: 12px; font-size: 12px; color: var(--muted); }
+  .ruler-marks { position: relative; flex: 1; }
+  .ruler-tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid #2e333d; font-size: 11px; color: var(--muted); padding-left: 4px; padding-top: 4px; user-select: none; }
+  .ruler-tick.major { border-left-color: #525966; color: #fff; }
+
+  .track { display: flex; height: 48px; border-bottom: 1px solid var(--border); position: relative; }
+  .track.audio-track { height: 70px; background: #13171d; border-top: 2px solid #2d3748; }
+  .track-label { width: 195px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border); position: sticky; left: 0; z-index: 15; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 10px; font-size: 12.5px; font-weight: 500; }
+  .track-title { display: flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; }
+  .track-shift { display: flex; gap: 2px; }
+  .track-shift button { padding: 2px 5px; font-size: 10px; border-radius: 4px; background: #181a1f; color: var(--muted); }
+  .track-shift button:hover { color: #fff; background: #383e4a; }
+  .audio-track .track-label { background: #19212c; color: #7dd3fc; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .track-lane { flex: 1; position: relative; background-image: linear-gradient(to right, #22262e 1px, transparent 1px); cursor: crosshair; }
+  .track-lane:hover { background-color: rgba(255,255,255,0.02); }
+
+  /* Blocs d'action */
+  .event-block { position: absolute; top: 6px; height: 36px; border-radius: 5px; padding: 0 8px; font-size: 12px; color: #fff; display: flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: grab; user-select: none; box-shadow: 0 2px 4px rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.2); z-index: 5; }
+  .event-block:active { cursor: grabbing; }
+  .event-block.selected { outline: 2px solid #fff; z-index: 10; }
+
+  /* Bloc piste Audio + Onde sonore + Poignées de rognage */
+  .audio-block { position: absolute; top: 6px; height: 56px; border-radius: 6px; background: rgba(14, 165, 233, 0.22); border: 1px solid var(--c-audio); overflow: hidden; cursor: grab; z-index: 5; }
+  .audio-block.missing { background: rgba(245, 158, 11, 0.15); border: 1px dashed #f59e0b; }
+  .audio-block:active { cursor: grabbing; }
+  .audio-block.selected { outline: 2px solid #fff; z-index: 10; }
+  .audio-block-title { position: absolute; top: 4px; left: 12px; font-size: 11px; font-weight: 600; color: #bae6fd; z-index: 2; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  .audio-block.missing .audio-block-title { color: #fcd34d; }
+  #waveform-canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+  .audio-empty-hint { position: absolute; inset: 0; display: flex; align-items: center; padding-left: 16px; font-size: 12px; color: #64748b; pointer-events: none; }
+  .trim-handle { position: absolute; top: 0; bottom: 0; width: 8px; background: rgba(56, 189, 248, 0.65); cursor: ew-resize; z-index: 8; }
+  .trim-handle:hover { background: #38bdf8; }
+  .trim-handle.left { left: 0; border-right: 1px solid #fff; }
+  .trim-handle.right { right: 0; border-left: 1px solid #fff; }
+
+  /* Tête de lecture */
+  #playhead { position: absolute; top: 0; bottom: 0; left: 195px; width: 2px; background: var(--playhead); z-index: 30; pointer-events: none; }
+  #playhead::before { content: ''; position: absolute; top: 0; left: -5px; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid var(--playhead); }
+
+  /* Panneau Propriétés */
+  aside { width: 320px; background: var(--panel); border-left: 1px solid var(--border); padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+  aside h2 { font-size: 15px; margin: 0; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  .field input, .field select, .field textarea { background: #14161a; border: 1px solid var(--border); color: var(--text); padding: 7px 10px; border-radius: 5px; font-size: 13px; }
+  .field textarea { resize: vertical; min-height: 70px; }
+  .hint { font-size: 12px; color: var(--muted); background: #14161a; padding: 8px; border-radius: 5px; line-height: 1.4; }
+  .shortcuts { margin-top: auto; font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 10px; }
+  /* Aperçu : le petit Tux animé (repris du studio d'Attitunes à fond clair) */
+  #apercu { position: relative; background: #e3e8ee; border-radius: 8px; padding: 6px 6px 2px; flex-shrink: 0; }
+  #apercu svg { display: block; width: 100%; height: 210px; }
+  #bulle { position: absolute; left: 8px; right: 8px; top: 6px; background: #fff; color: #222; border: 1px solid #c5ccd6; border-radius: 10px; padding: 5px 8px; font-size: 12.5px; display: none; box-shadow: 0 2px 6px rgba(0,0,0,.15); z-index: 2; }
+  kbd { background: #14161a; border: 1px solid var(--border); padding: 1px 5px; border-radius: 3px; font-family: monospace; color: #fff; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🐧 Attitune Studio</h1>
+  <label class="btn" id="btn-load-audio">🎵 Audio <input type="file" id="audio-input" accept="audio/*"></label>
+  <span id="audio-name" style="font-size:12px; color:var(--muted); max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Aucun audio</span>
+  <div class="sep"></div>
+  <button id="btn-play">▶️ Lire</button>
+  <button id="btn-stop">⏹️ Stop</button>
+  <div id="time-display">0.0 s</div>
+  <div class="sep"></div>
+  <button id="btn-shift-all" title="Décaler toutes les pistes en même temps">⏩ Décaler tout</button>
+  <label class="btn" title="Zoom">🔍 <input type="range" id="zoom-slider" min="20" max="150" value="50" style="width:60px;"></label>
+  <label class="btn" title="Durée totale (s)">⏱️ <input type="number" id="duration-input" value="60" min="10" max="600" style="width:52px; background:#14161a; color:#fff; border:1px solid var(--border); border-radius:4px; padding:2px 4px;">s</label>
+  <div class="sep"></div>
+<label class="btn" title="Envoie les mouvements au vrai Tux par la télécommande (elle doit être ouverte)"><input type="checkbox" id="tux-actif" checked> 🐧 Faire bouger Tux</label>
+  <span id="tux-etat" style="font-size:12px; color:var(--muted);">télécommande fermée</span>
+  <label class="btn" title="Retard du son (secondes) : si la musique sort de Tux après la tête de lecture rouge, indiquez ce retard (ex. 1.0).&#10;La tête de lecture, la pose au clavier et les mouvements de Tux se calent alors sur ce que vous entendez.">🔈 Retard du son <input type="number" id="retard-son" value="0" step="0.1" min="0" max="3" style="width:52px; background:#14161a; color:#fff; border:1px solid var(--border); border-radius:4px; padding:2px 4px;">s</label>
+  <div class="sep"></div>
+<label class="btn" title="Ouvrir un .att, un .txt ou un audio">📂 Ouvrir (.att / .txt) <input type="file" id="import-files" accept=".att,.txt,audio/*" multiple></label>
+  <button id="btn-save-att" title="Enregistre la chorégraphie ET le son dans un seul fichier .att">📦 Sauver .att</button>
+  <button class="primary" id="btn-export">💾 Exporter .txt</button>
+</header>
+
+<div id="audio-alert">
+  <span id="audio-alert-text">⚠️ Le fichier .txt ne contient que le nom de l'audio. Cliquez sur « 🎵 Audio » pour charger le MP3/WAV.</span>
+  <button onclick="document.getElementById('audio-alert').style.display='none'" style="padding:2px 8px; font-size:11px;">OK</button>
+</div>
+
+<div class="main" id="drop-zone">
+  <div class="timeline-wrapper">
+    <div class="timeline-scroll" id="timeline-scroll">
+      <div class="timeline-grid" id="timeline-grid">
+        <div class="ruler" id="ruler">
+          <div class="track-header-spacer">Pistes (◀ décaler ▶)</div>
+          <div class="ruler-marks" id="ruler-marks"></div>
+        </div>
+        <div id="tracks-container"></div>
+        <div id="playhead"></div>
+      </div>
+    </div>
+  </div>
+
+  <aside>
+    <div id="apercu" title="Aperçu : ce que fait Tux à cet instant de la chorégraphie">
+      <div id="bulle"></div>
+      <svg id="tux" viewBox="0 0 260 300" aria-label="Aperçu de Tux">
+        <defs>
+          <filter id="lueur" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="4" result="flou"/>
+            <feMerge><feMergeNode in="flou"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <ellipse cx="130" cy="285" rx="80" ry="10" fill="#c7ced8"/>
+        <rect x="70" y="250" width="120" height="30" rx="12" fill="#3b3f45"/>
+        <g id="corps-tournant">
+          <g id="aile-g" transform="rotate(0 82 150)"><ellipse cx="66" cy="185" rx="20" ry="48" fill="#24272b"/></g>
+          <g id="aile-d" transform="rotate(0 178 150)"><ellipse cx="194" cy="185" rx="20" ry="48" fill="#24272b"/></g>
+          <ellipse cx="130" cy="180" rx="62" ry="80" fill="#24272b"/>
+          <g id="face">
+            <ellipse cx="130" cy="195" rx="44" ry="60" fill="#f5f2ec"/>
+            <circle id="led-g" cx="111" cy="118" r="15" fill="#4dabf7" opacity="0" filter="url(#lueur)"/>
+            <circle id="led-d" cx="149" cy="118" r="15" fill="#4dabf7" opacity="0" filter="url(#lueur)"/>
+            <circle cx="111" cy="118" r="12" fill="#fff" stroke="#24272b" stroke-width="2"/>
+            <circle cx="149" cy="118" r="12" fill="#fff" stroke="#24272b" stroke-width="2"/>
+            <circle cx="113" cy="120" r="5" fill="#24272b"/>
+            <circle cx="147" cy="120" r="5" fill="#24272b"/>
+            <rect id="paupiere-g" x="98" y="105" width="26" height="0" fill="#24272b"/>
+            <rect id="paupiere-d" x="136" y="105" width="26" height="0" fill="#24272b"/>
+            <path d="M112 140 Q130 132 148 140 L130 152 Z" fill="#f59f00"/>
+            <g id="bec-bas"><path d="M114 146 L146 146 L130 156 Z" fill="#e8590c"/></g>
+          </g>
+          <ellipse cx="108" cy="258" rx="22" ry="9" fill="#f59f00"/>
+          <ellipse cx="152" cy="258" rx="22" ry="9" fill="#f59f00"/>
+        </g>
+      </svg>
+    </div>
+    <h2 id="panel-title">Propriétés</h2>
+    <div id="no-selection" class="hint">
+      • <strong>Ouverture rapide :</strong> Glissez-déposez directement votre fichier <code>.txt</code> <strong>et</strong> votre <code>.mp3</code> ensemble depuis le gestionnaire de fichiers sur la grille !<br><br>
+      • <strong>Faire bouger Tux :</strong> ouvrez la télécommande, allumez Tux et laissez cochée la case « 🐧 Faire bouger Tux ». Pendant la lecture, et à chaque mouvement posé au clavier, Tux bouge pour de vrai.<br><br>
+      • <strong>Couper l'audio :</strong> Cliquez sur la piste audio en bas et tirez ses poignées bleues gauche/droite.
+    </div>
+
+    <!-- Formulaire d'édition d'un bloc d'action -->
+    <div id="prop-form" style="display:none; flex-direction:column; gap:12px;">
+      <div class="field">
+        <label>Type d'action</label>
+        <input type="text" id="prop-type" disabled>
+      </div>
+      <div class="field">
+        <label>Chronomètre (secondes)</label>
+        <input type="number" id="prop-time" step="0.1" min="0">
+      </div>
+      <div id="dynamic-params"></div>
+      <div id="tts-helper" style="display:none; flex-direction:column; gap:8px;">
+        <div class="hint" id="tts-duration-est">Durée vocale estimée : ~0.0 s</div>
+        <button type="button" id="btn-test-tts">🔊 Tester la voix</button>
+      </div>
+      <button type="button" id="btn-test-tux">🐧 Tester sur Tux</button>
+      <button class="danger" id="btn-delete" style="margin-top:8px;">🗑️ Supprimer ce bloc</button>
+    </div>
+
+    <!-- Formulaire d'édition et de découpe de la piste Audio -->
+    <div id="audio-form" style="display:none; flex-direction:column; gap:12px;">
+      <div class="field">
+        <label>Position sur la timeline (départ en s)</label>
+        <input type="number" id="aud-start" step="0.1" min="0">
+      </div>
+      <div class="field">
+        <label>Couper le début de l'audio (offset en s)</label>
+        <input type="number" id="aud-trim-in" step="0.1" min="0">
+      </div>
+      <div class="field">
+        <label>Couper la fin de l'audio à (s)</label>
+        <input type="number" id="aud-trim-out" step="0.1" min="0.5">
+      </div>
+      <div class="hint" id="aud-summary">Durée jouée : 0.0 s</div>
+      <button type="button" id="btn-reset-trim">↺ Rétablir la durée d'origine</button>
+      <button type="button" class="primary" id="btn-export-wav" style="display:none;">✂️ Exporter l'audio rogné (.wav)</button>
+    </div>
+
+    <div class="shortcuts">
+      <strong>Raccourcis clavier (pose en direct) :</strong><br>
+      <kbd>Espace</kbd> Lire / Pause &nbsp;|&nbsp; <kbd>Suppr</kbd> Effacer bloc<br>
+      <kbd>A</kbd> Ailes &nbsp;|&nbsp; <kbd>G</kbd> Tourner G &nbsp;|&nbsp; <kbd>D</kbd> Tourner D<br>
+      <kbd>Y</kbd> Cligner yeux &nbsp;|&nbsp; <kbd>B</kbd> Bavarder &nbsp;|&nbsp; <kbd>L</kbd> Flash LED
+    </div>
+  </aside>
+</div>
+
+<script>
+const LABEL_WIDTH = 195;
+const TRACKS = [
+  { id: 'dire', label: 'Parole (dire)', color: 'var(--c-dire)', defaultParam: 'Bonjour tout le monde !' },
+  { id: 'ailes', label: 'Ailes', color: 'var(--c-ailes)', defaultParam: '' },
+  { id: 'tourner', label: 'Rotation', color: 'var(--c-tourner)', defaultParam: 'gauche 90' },
+  { id: 'yeux', label: 'Yeux', color: 'var(--c-yeux)', defaultParam: 'cligner 2' },
+  { id: 'bec', label: 'Bec', color: 'var(--c-bec)', defaultParam: 'bavarder 3' },
+  { id: 'lumiere', label: 'Lumières LED', color: 'var(--c-lumiere)', defaultParam: 'deux 255' },
+  { id: 'animation', label: 'Anim ScayTux', color: 'var(--c-anim)', defaultParam: '14' }
+];
+
+let events = [
+  { id: 1, time: 0.0, type: 'yeux', param: 'ouvrir' },
+  { id: 2, time: 0.0, type: 'lumiere', param: 'deux 255' },
+  { id: 3, time: 1.0, type: 'ailes', param: '' },
+  { id: 4, time: 2.0, type: 'dire', param: 'Bienvenue dans Attitune Studio !' }
+];
+let nextId = 5;
+let selectedId = null;
+let pxPerSec = 50;
+let totalDuration = 60;
+let currentTime = 0;
+let lastTickTime = 0;
+let isPlaying = false;
+
+// Gestion Audio
+let audioPlayer = null;
+let currentBlobUrl = null;
+let audioLoaded = false;
+let audioStartedInSession = false;
+let audioFileName = '';
+let currentAudioFile = null;
+let audioStartTime = 0.0;
+let rawAudioDuration = 0;
+let audioTrimIn = 0.0;
+let audioTrimOut = 0.0;
+let decodedAudioBuffer = null;
+let waveformPeaks = [];
+let playInterval = null;
+let triggeredIds = new Set();
+
+const tracksContainer = document.getElementById('tracks-container');
+const rulerMarks = document.getElementById('ruler-marks');
+const playhead = document.getElementById('playhead');
+const timeDisplay = document.getElementById('time-display');
+
+function destroyAudioPlayer() {
+  if (audioPlayer) {
+    audioPlayer.pause();
+    audioPlayer.onloadedmetadata = null;
+    audioPlayer.src = '';
+    audioPlayer = null;
+  }
+  if (currentBlobUrl) {
+    URL.revokeObjectURL(currentBlobUrl);
+    currentBlobUrl = null;
+  }
+  audioLoaded = false;
+  audioStartedInSession = false;
+}
+
+function speakText(text) {
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'fr-FR';
+    window.speechSynthesis.speak(u);
+  }
+}
+
+function shiftTrack(type, delta) {
+  if (type === 'audio') {
+    audioStartTime = Math.max(0, Math.round((audioStartTime + delta) * 10) / 10);
+    if (selectedId === 'AUDIO') updateAudioPanel();
+  } else {
+    events.forEach(ev => {
+      if (ev.type === type) {
+        ev.time = Math.max(0, Math.round((ev.time + delta) * 10) / 10);
+      }
+    });
+    if (selectedId && selectedId !== 'AUDIO') {
+      const sel = events.find(e => e.id === selectedId);
+      if (sel) document.getElementById('prop-time').value = sel.time;
+    }
+  }
+  renderTimeline();
+}
+
+document.getElementById('btn-shift-all').addEventListener('click', () => {
+  const val = prompt("Décaler TOUTES les pistes de combien de secondes ?\n(Exemple : 1.5 pour retarder de 1,5s, ou -1.0 pour avancer de 1s)", "1.0");
+  if (val === null) return;
+  const delta = parseFloat(val.replace(',', '.'));
+  if (isNaN(delta) || delta === 0) return;
+  TRACKS.forEach(t => shiftTrack(t.id, delta));
+  if (audioFileName) shiftTrack('audio', delta);
+});
+
+function initTracks() {
+  tracksContainer.innerHTML = '';
+  TRACKS.forEach(t => {
+    const row = document.createElement('div');
+    row.className = 'track';
+    row.innerHTML = `
+      <div class="track-label">
+        <div class="track-title"><span class="dot" style="background:${t.color}"></span>${t.label}</div>
+        <div class="track-shift">
+          <button type="button" title="Décaler toute la piste de -0.5s" data-dir="-0.5">◀</button>
+          <button type="button" title="Décaler toute la piste de +0.5s" data-dir="0.5">▶</button>
+        </div>
+      </div>
+      <div class="track-lane" data-type="${t.id}"></div>`;
+    
+    row.querySelectorAll('.track-shift button').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        shiftTrack(t.id, parseFloat(btn.dataset.dir));
+      });
+    });
+
+    const lane = row.querySelector('.track-lane');
+    lane.addEventListener('click', (e) => {
+      if (e.target !== lane) return;
+      const rect = lane.getBoundingClientRect();
+      const tClick = Math.max(0, Math.round(((e.clientX - rect.left) / pxPerSec) * 10) / 10);
+      addEvent(t.id, tClick, t.defaultParam);
+    });
+    tracksContainer.appendChild(row);
+  });
+
+  const audioRow = document.createElement('div');
+  audioRow.className = 'track audio-track';
+  audioRow.innerHTML = `
+    <div class="track-label">
+      <div class="track-title"><span class="dot" style="background:var(--c-audio)"></span>🎵 Audio</div>
+      <div class="track-shift">
+        <button type="button" title="Décaler l'audio de -0.5s" data-dir="-0.5">◀</button>
+        <button type="button" title="Décaler l'audio de +0.5s" data-dir="0.5">▶</button>
+      </div>
+    </div>
+    <div class="track-lane" id="audio-lane" style="cursor:pointer;" title="Cliquez pour charger un fichier MP3/WAV"></div>
+  `;
+  audioRow.querySelectorAll('.track-shift button').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      shiftTrack('audio', parseFloat(btn.dataset.dir));
+    });
+  });
+  audioRow.querySelector('#audio-lane').addEventListener('click', (e) => {
+    if (e.target.id === 'audio-lane') document.getElementById('audio-input').click();
+  });
+  tracksContainer.appendChild(audioRow);
+}
+
+function drawTrimmedWaveform(canvas) {
+  if (!canvas || !waveformPeaks.length || rawAudioDuration <= 0) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#38bdf8';
+
+  const startRatio = Math.max(0, audioTrimIn / rawAudioDuration);
+  const endRatio = Math.min(1, audioTrimOut / rawAudioDuration);
+  const startIdx = Math.floor(startRatio * waveformPeaks.length);
+  const endIdx = Math.max(startIdx + 1, Math.floor(endRatio * waveformPeaks.length));
+  const sliceCount = endIdx - startIdx;
+
+  const step = w / sliceCount;
+  for (let i = 0; i < sliceCount; i++) {
+    const peak = waveformPeaks[startIdx + i] || 0;
+    const barH = Math.max(2, peak * (h - 10));
+    ctx.fillRect(i * step, (h - barH) / 2, Math.max(1, step - 0.5), barH);
+  }
+}
+
+function getEffectiveAudioDuration() {
+  if (rawAudioDuration > 0) return Math.max(0.5, audioTrimOut - audioTrimIn);
+  return Math.max(10, totalDuration - audioStartTime);
+}
+
+function renderTimeline() {
+  const widthPx = totalDuration * pxPerSec;
+  document.getElementById('timeline-grid').style.width = (LABEL_WIDTH + widthPx) + 'px';
+  
+  rulerMarks.innerHTML = '';
+  const step = pxPerSec >= 60 ? 1 : (pxPerSec >= 30 ? 2 : 5);
+  for (let s = 0; s <= totalDuration; s += step) {
+    const tick = document.createElement('div');
+    tick.className = 'ruler-tick' + (s % 5 === 0 ? ' major' : '');
+    tick.style.left = (s * pxPerSec) + 'px';
+    tick.textContent = s + 's';
+    rulerMarks.appendChild(tick);
+  }
+
+  document.querySelectorAll('.track-lane[data-type]').forEach(lane => {
+    lane.style.backgroundSize = `${pxPerSec}px 100%`;
+    lane.innerHTML = '';
+    const type = lane.dataset.type;
+    const trackDef = TRACKS.find(tr => tr.id === type);
+    
+    events.filter(ev => ev.type === type).forEach(ev => {
+      const el = document.createElement('div');
+      el.className = 'event-block' + (ev.id === selectedId ? ' selected' : '');
+      el.style.background = trackDef.color;
+      el.style.left = (ev.time * pxPerSec) + 'px';
+      
+      let estDur = 0.8;
+      if (ev.type === 'dire') estDur = Math.max(1.2, ev.param.length * 0.065);
+      else if (ev.type === 'tourner') estDur = 1.2;
+      el.style.width = Math.max(36, estDur * pxPerSec) + 'px';
+      el.textContent = ev.param ? `${ev.param}` : type;
+      el.title = `${ev.time.toFixed(1)}s : ${ev.type} ${ev.param}`;
+
+      el.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        selectEvent(ev.id);
+        const startX = e.clientX;
+        const origTime = ev.time;
+        const onMove = (me) => {
+          const dx = me.clientX - startX;
+          ev.time = Math.max(0, Math.min(totalDuration, Math.round((origTime + dx / pxPerSec) * 10) / 10));
+          el.style.left = (ev.time * pxPerSec) + 'px';
+          if (selectedId === ev.id) document.getElementById('prop-time').value = ev.time;
+        };
+        const onUp = () => {
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+          renderTimeline();
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      });
+
+      lane.appendChild(el);
+    });
+  });
+
+  // Rendu de la piste Audio
+  const audioLane = document.getElementById('audio-lane');
+  if (audioLane) {
+    audioLane.style.backgroundSize = `${pxPerSec}px 100%`;
+    audioLane.innerHTML = '';
+    if (!audioFileName) {
+      audioLane.innerHTML = '<div class="audio-empty-hint">Cliquez ici ou glissez-déposez un fichier MP3/WAV pour afficher l\'onde sonore</div>';
+    } else {
+      const dur = getEffectiveAudioDuration();
+      const blockW = Math.max(40, dur * pxPerSec);
+      const block = document.createElement('div');
+      block.className = 'audio-block' + (!audioLoaded ? ' missing' : '') + (selectedId === 'AUDIO' ? ' selected' : '');
+      block.style.left = (audioStartTime * pxPerSec) + 'px';
+      block.style.width = blockW + 'px';
+      
+      if (!audioLoaded) {
+        block.innerHTML = `<div class="audio-block-title">⚠️ ${audioFileName} — Cliquez ici pour charger le fichier audio</div>`;
+        block.addEventListener('click', (e) => {
+          e.stopPropagation();
+          document.getElementById('audio-input').click();
+        });
+      } else {
+        const isTrimmed = rawAudioDuration > 0 && (audioTrimIn > 0.05 || audioTrimOut < rawAudioDuration - 0.05);
+        const trimTag = isTrimmed ? ` [coupé: ${audioTrimIn.toFixed(1)}s → ${audioTrimOut.toFixed(1)}s]` : '';
+        block.innerHTML = `
+          <div class="trim-handle left" title="Tirer pour couper le début"></div>
+          <div class="audio-block-title">🎵 ${audioFileName}${trimTag}</div>
+          <canvas id="waveform-canvas" width="${Math.min(8000, Math.round(blockW))}" height="56"></canvas>
+          <div class="trim-handle right" title="Tirer pour couper la fin"></div>`;
+
+        block.addEventListener('mousedown', (e) => {
+          if (e.target.classList.contains('trim-handle')) return;
+          e.stopPropagation();
+          selectEvent('AUDIO');
+          const startX = e.clientX;
+          const origStart = audioStartTime;
+          const onMove = (me) => {
+            const dx = me.clientX - startX;
+            audioStartTime = Math.max(0, Math.round((origStart + dx / pxPerSec) * 10) / 10);
+            block.style.left = (audioStartTime * pxPerSec) + 'px';
+            updateAudioPanel();
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            renderTimeline();
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+
+        block.querySelector('.trim-handle.left').addEventListener('mousedown', (e) => {
+          e.stopPropagation();
+          selectEvent('AUDIO');
+          if (rawAudioDuration <= 0) return;
+          const startX = e.clientX;
+          const origTrimIn = audioTrimIn;
+          const origStart = audioStartTime;
+          const onMove = (me) => {
+            const dt = Math.round(((me.clientX - startX) / pxPerSec) * 10) / 10;
+            const newTrimIn = Math.max(0, Math.min(audioTrimOut - 0.5, origTrimIn + dt));
+            const actualDelta = newTrimIn - origTrimIn;
+            audioTrimIn = newTrimIn;
+            audioStartTime = Math.max(0, Math.round((origStart + actualDelta) * 10) / 10);
+            updateAudioPanel();
+            renderTimeline();
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+
+        block.querySelector('.trim-handle.right').addEventListener('mousedown', (e) => {
+          e.stopPropagation();
+          selectEvent('AUDIO');
+          if (rawAudioDuration <= 0) return;
+          const startX = e.clientX;
+          const origTrimOut = audioTrimOut;
+          const onMove = (me) => {
+            const dt = Math.round(((me.clientX - startX) / pxPerSec) * 10) / 10;
+            audioTrimOut = Math.max(audioTrimIn + 0.5, Math.min(rawAudioDuration, origTrimOut + dt));
+            updateAudioPanel();
+            renderTimeline();
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+
+        drawTrimmedWaveform(block.querySelector('#waveform-canvas'));
+      }
+
+      audioLane.appendChild(block);
+    }
+  }
+
+  updatePlayhead();
+}
+
+function addEvent(type, time, param) {
+  const ev = { id: nextId++, time: Math.round(time * 10) / 10, type, param };
+  events.push(ev);
+  selectEvent(ev.id);
+  renderTimeline();
+  return ev;
+}
+
+function updateAudioPanel() {
+  document.getElementById('aud-start').value = audioStartTime.toFixed(1);
+  document.getElementById('aud-trim-in').value = audioTrimIn.toFixed(1);
+  document.getElementById('aud-trim-out').value = audioTrimOut.toFixed(1);
+  const effDur = getEffectiveAudioDuration();
+  document.getElementById('aud-summary').textContent = `Durée jouée : ${effDur.toFixed(1)} s (fin sur la timeline à ${(audioStartTime + effDur).toFixed(1)} s)`;
+  const isTrimmed = decodedAudioBuffer && (audioTrimIn > 0.05 || audioTrimOut < rawAudioDuration - 0.05);
+  document.getElementById('btn-export-wav').style.display = isTrimmed ? 'inline-flex' : 'none';
+}
+
+function selectEvent(id) {
+  selectedId = id;
+  const form = document.getElementById('prop-form');
+  const audForm = document.getElementById('audio-form');
+  const noSel = document.getElementById('no-selection');
+  const dyn = document.getElementById('dynamic-params');
+  const ttsHelper = document.getElementById('tts-helper');
+
+  form.style.display = 'none';
+  audForm.style.display = 'none';
+  noSel.style.display = 'none';
+
+  if (id === 'AUDIO' && audioLoaded) {
+    document.getElementById('panel-title').textContent = 'Piste Audio & Découpe';
+    audForm.style.display = 'flex';
+    updateAudioPanel();
+    renderTimeline();
+    return;
+  }
+
+  const ev = events.find(e => e.id === id);
+  if (!ev) {
+    document.getElementById('panel-title').textContent = 'Propriétés';
+    noSel.style.display = 'block';
+    return;
+  }
+
+  document.getElementById('panel-title').textContent = 'Propriétés du bloc';
+  form.style.display = 'flex';
+  ttsHelper.style.display = 'none';
+
+  document.getElementById('prop-type').value = ev.type;
+  document.getElementById('prop-time').value = ev.time;
+  dyn.innerHTML = '';
+
+  if (ev.type === 'dire') {
+    dyn.innerHTML = `<div class="field"><label>Texte prononcé par Tux</label><textarea id="p-text">${ev.param}</textarea></div>`;
+    ttsHelper.style.display = 'flex';
+    const updateEst = () => {
+      const dur = Math.max(1.0, (ev.param.length * 0.065)).toFixed(1);
+      document.getElementById('tts-duration-est').textContent = `Durée vocale estimée : ~${dur} s (prochaine action conseillée à ${(ev.time + parseFloat(dur) + 0.5).toFixed(1)} s)`;
+    };
+    updateEst();
+    dyn.querySelector('#p-text').addEventListener('input', (e) => { ev.param = e.target.value; updateEst(); renderTimeline(); });
+  } else if (ev.type === 'tourner') {
+    const parts = ev.param.split(' ');
+    const dir = parts[0] || 'gauche';
+    const deg = parts[1] || '90';
+    dyn.innerHTML = `
+      <div class="field"><label>Direction</label><select id="p-dir"><option value="gauche" ${dir==='gauche'?'selected':''}>Gauche</option><option value="droite" ${dir==='droite'?'selected':''}>Droite</option></select></div>
+      <div class="field"><label>Angle (degrés)</label><input type="number" id="p-deg" value="${deg}" min="15" max="360" step="15"></div>`;
+    const upd = () => { ev.param = `${dyn.querySelector('#p-dir').value} ${dyn.querySelector('#p-deg').value}`; renderTimeline(); };
+    dyn.querySelector('#p-dir').addEventListener('change', upd);
+    dyn.querySelector('#p-deg').addEventListener('input', upd);
+  } else if (ev.type === 'yeux') {
+    const parts = ev.param.split(' ');
+    const act = parts[0] || 'cligner';
+    const cnt = parts[1] || '2';
+    dyn.innerHTML = `
+      <div class="field"><label>Action</label><select id="p-act"><option value="ouvrir" ${act==='ouvrir'?'selected':''}>Ouvrir</option><option value="fermer" ${act==='fermer'?'selected':''}>Fermer</option><option value="cligner" ${act==='cligner'?'selected':''}>Cligner</option></select></div>
+      <div class="field" id="f-cnt" style="display:${act==='cligner'?'flex':'none'}"><label>Nombre de clignements</label><input type="number" id="p-cnt" value="${cnt}" min="1" max="10"></div>`;
+    const upd = () => {
+      const a = dyn.querySelector('#p-act').value;
+      dyn.querySelector('#f-cnt').style.display = a === 'cligner' ? 'flex' : 'none';
+      ev.param = a === 'cligner' ? `cligner ${dyn.querySelector('#p-cnt').value}` : a;
+      renderTimeline();
+    };
+    dyn.querySelector('#p-act').addEventListener('change', upd);
+    dyn.querySelector('#p-cnt').addEventListener('input', upd);
+  } else if (ev.type === 'bec') {
+    const parts = ev.param.split(' ');
+    const act = parts[0] || 'bavarder';
+    const cnt = parts[1] || '3';
+    dyn.innerHTML = `
+      <div class="field"><label>Action</label><select id="p-act"><option value="ouvrir" ${act==='ouvrir'?'selected':''}>Ouvrir</option><option value="fermer" ${act==='fermer'?'selected':''}>Fermer</option><option value="bavarder" ${act==='bavarder'?'selected':''}>Bavarder</option></select></div>
+      <div class="field" id="f-cnt" style="display:${act==='bavarder'?'flex':'none'}"><label>Répétitions</label><input type="number" id="p-cnt" value="${cnt}" min="1" max="15"></div>`;
+    const upd = () => {
+      const a = dyn.querySelector('#p-act').value;
+      dyn.querySelector('#f-cnt').style.display = a === 'bavarder' ? 'flex' : 'none';
+      ev.param = a === 'bavarder' ? `bavarder ${dyn.querySelector('#p-cnt').value}` : a;
+      renderTimeline();
+    };
+    dyn.querySelector('#p-act').addEventListener('change', upd);
+    dyn.querySelector('#p-cnt').addEventListener('input', upd);
+  } else if (ev.type === 'lumiere') {
+    const parts = ev.param.split(' ');
+    const side = parts[0] || 'deux';
+    const val = parts[1] || '255';
+    dyn.innerHTML = `
+      <div class="field"><label>Œil ciblé</label><select id="p-side"><option value="deux" ${side==='deux'?'selected':''}>Les deux</option><option value="gauche" ${side==='gauche'?'selected':''}>Gauche</option><option value="droit" ${side==='droit'?'selected':''}>Droit</option></select></div>
+      <div class="field"><label>Intensité (0 à 255)</label><input type="range" id="p-val" min="0" max="255" value="${val}"></div>`;
+    const upd = () => { ev.param = `${dyn.querySelector('#p-side').value} ${dyn.querySelector('#p-val').value}`; renderTimeline(); };
+    dyn.querySelector('#p-side').addEventListener('change', upd);
+    dyn.querySelector('#p-val').addEventListener('input', upd);
+  } else if (ev.type === 'animation') {
+    dyn.innerHTML = `<div class="field"><label>Numéro d'animation ScayTux (1-100)</label><input type="number" id="p-anim" min="1" max="100" value="${ev.param || 1}"></div>`;
+    dyn.querySelector('#p-anim').addEventListener('input', (e) => { ev.param = e.target.value; renderTimeline(); });
+  } else {
+    dyn.innerHTML = `<div class="hint">Battement d'ailes simple (aucun paramètre requis).</div>`;
+  }
+  renderTimeline();
+}
+
+document.getElementById('aud-start').addEventListener('input', (e) => {
+  audioStartTime = Math.max(0, parseFloat(e.target.value) || 0);
+  updateAudioPanel();
+  renderTimeline();
+});
+document.getElementById('aud-trim-in').addEventListener('input', (e) => {
+  if (rawAudioDuration <= 0) return;
+  audioTrimIn = Math.max(0, Math.min(audioTrimOut - 0.5, parseFloat(e.target.value) || 0));
+  updateAudioPanel();
+  renderTimeline();
+});
+document.getElementById('aud-trim-out').addEventListener('input', (e) => {
+  if (rawAudioDuration <= 0) return;
+  audioTrimOut = Math.max(audioTrimIn + 0.5, Math.min(rawAudioDuration, parseFloat(e.target.value) || rawAudioDuration));
+  updateAudioPanel();
+  renderTimeline();
+});
+document.getElementById('btn-reset-trim').addEventListener('click', () => {
+  audioTrimIn = 0.0;
+  audioTrimOut = rawAudioDuration;
+  updateAudioPanel();
+  renderTimeline();
+});
+
+document.getElementById('btn-export-wav').addEventListener('click', () => {
+  if (!decodedAudioBuffer) return;
+  const sampleRate = decodedAudioBuffer.sampleRate;
+  const numChannels = decodedAudioBuffer.numberOfChannels;
+  const startSample = Math.floor(audioTrimIn * sampleRate);
+  const endSample = Math.min(decodedAudioBuffer.length, Math.floor(audioTrimOut * sampleRate));
+  const frameCount = Math.max(1, endSample - startSample);
+
+  const buffer = new ArrayBuffer(44 + frameCount * numChannels * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + frameCount * numChannels * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * numChannels * 2, true);
+  view.setUint16(32, numChannels * 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, frameCount * numChannels * 2, true);
+
+  let offset = 44;
+  for (let i = 0; i < frameCount; i++) {
+    for (let ch = 0; ch < numChannels; ch++) {
+      let sample = decodedAudioBuffer.getChannelData(ch)[startSample + i];
+      sample = Math.max(-1, Math.min(1, sample));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+      offset += 2;
+    }
+  }
+
+  const baseName = audioFileName.replace(/\.[^/.]+$/, '');
+  const newFileName = `${baseName}_coupe.wav`;
+  audioFileName = newFileName;
+  document.getElementById('audio-name').textContent = '✅ ' + newFileName;
+  renderTimeline();
+
+  const blob = new Blob([view], { type: 'audio/wav' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = newFileName;
+  a.click();
+});
+
+document.getElementById('prop-time').addEventListener('input', (e) => {
+  const ev = events.find(x => x.id === selectedId);
+  if (ev) { ev.time = Math.max(0, parseFloat(e.target.value) || 0); renderTimeline(); }
+});
+
+document.getElementById('btn-delete').addEventListener('click', () => {
+  events = events.filter(e => e.id !== selectedId);
+  selectEvent(null);
+  renderTimeline();
+});
+
+document.getElementById('btn-test-tts').addEventListener('click', () => {
+  const ev = events.find(e => e.id === selectedId);
+  if (ev && ev.type === 'dire') direTexte(ev.param);
+});
+
+document.getElementById('btn-test-tux').addEventListener('click', () => {
+  const ev = events.find(e => e.id === selectedId);
+  if (!ev) return;
+  animerApercu(ev);
+  if (ev.type === 'dire') direTexte(ev.param);
+  envoyerTux(ev, true);      // ne fait rien si la télécommande est fermée
+});
+
+function updatePlayhead() {
+  // pendant la lecture, on montre ce que l'on entend (réglage « Retard du son »)
+  const t = (isPlaying && typeof retardSon === 'function') ? Math.max(0, currentTime - retardSon()) : currentTime;
+  playhead.style.left = (LABEL_WIDTH + t * pxPerSec) + 'px';
+  timeDisplay.textContent = t.toFixed(1) + ' s';
+  if (typeof rendreApercu === 'function' && !animationApercu) rendreApercu(t);
+  // Pendant la lecture, la timeline défile pour garder la tête de lecture visible
+  if (isPlaying) {
+    const zone = document.getElementById('timeline-scroll');
+    const x = t * pxPerSec;                         // position dans la partie des pistes
+    const visible = zone.clientWidth - LABEL_WIDTH;  // largeur visible à droite des noms de pistes
+    if (x > zone.scrollLeft + visible - 80 || x < zone.scrollLeft) {
+      zone.scrollLeft = Math.max(0, x - 80);
+    }
+  }
+}
+
+document.getElementById('ruler').addEventListener('click', (e) => {
+  const rect = rulerMarks.getBoundingClientRect();
+  currentTime = Math.max(0, Math.min(totalDuration, (e.clientX - rect.left) / pxPerSec));
+  lastTickTime = currentTime;
+  debutLecture = currentTime;
+  triggeredIds.clear(); voixJouees.clear();
+  audioStartedInSession = false;
+  if (audioPlayer && audioLoaded) {
+    const effDur = getEffectiveAudioDuration();
+    if (currentTime >= audioStartTime && currentTime < audioStartTime + effDur) {
+      audioPlayer.currentTime = audioTrimIn + (currentTime - audioStartTime);
+      if (isPlaying) { audioPlayer.play().catch(() => {}); audioStartedInSession = true; }
+    } else {
+      audioPlayer.pause();
+    }
+  }
+  updatePlayhead();
+});
+
+function togglePlay() {
+  if (isPlaying) {
+    isPlaying = false;
+    currentTime = Math.max(0, currentTime - retardSon());
+    document.getElementById('btn-play').textContent = '▶️ Lire';
+    if (audioPlayer && audioLoaded) audioPlayer.pause();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (voixEnCours) voixEnCours.pause();
+    clearInterval(playInterval);
+  } else {
+    isPlaying = true;
+    audioStartedInSession = false;
+    document.getElementById('btn-play').textContent = '⏸️ Pause';
+    const effDur = getEffectiveAudioDuration();
+    
+    if (audioPlayer && audioLoaded && currentTime >= audioStartTime && currentTime < audioStartTime + effDur) {
+      audioPlayer.currentTime = audioTrimIn + (currentTime - audioStartTime);
+      audioPlayer.play().catch(() => {});
+      audioStartedInSession = true;
+    }
+    
+    lastTickTime = currentTime;
+    debutLecture = currentTime;
+    if (telecommandeOk) events.filter(e => e.type === 'dire').forEach(e => chargerVoix(e.param));
+    const startTs = performance.now() - currentTime * 1000;
+    
+    playInterval = setInterval(() => {
+      const curEffDur = getEffectiveAudioDuration();
+      
+      if (audioPlayer && audioLoaded && !audioPlayer.paused) {
+        currentTime = audioStartTime + (audioPlayer.currentTime - audioTrimIn);
+        if (audioPlayer.currentTime >= audioTrimOut) {
+          audioPlayer.pause();
+        }
+      } else {
+        currentTime = (performance.now() - startTs) / 1000;
+        if (audioPlayer && audioLoaded && !audioStartedInSession && currentTime >= audioStartTime && currentTime < audioStartTime + curEffDur) {
+          audioStartedInSession = true;
+          audioPlayer.currentTime = audioTrimIn + (currentTime - audioStartTime);
+          audioPlayer.play().catch(() => {});
+        }
+      }
+      
+      const entendu = currentTime - retardSon();   // ce que l'on entend vraiment à cet instant
+      events.forEach(ev => {
+        if (ev.time < debutLecture - 0.05) return;
+        // la voix part avec la musique (même chemin du son)
+        if (ev.type === 'dire' && !voixJouees.has(ev.id) && ev.time <= currentTime + 0.08) {
+          voixJouees.add(ev.id);
+          direTexte(ev.param);
+        }
+        // les mouvements partent un peu en avance sur le son entendu (délai de Tux)
+        if (tuxActif() && !triggeredIds.has(ev.id) && ev.time <= entendu + AVANCE_TUX) {
+          triggeredIds.add(ev.id);
+          envoyerTux(ev);
+        }
+      });
+      lastTickTime = currentTime;
+
+      if (currentTime >= totalDuration) { stopPlay(); return; }
+      updatePlayhead();
+    }, 40);
+  }
+}
+
+function stopPlay() {
+  isPlaying = false;
+  audioStartedInSession = false;
+  document.getElementById('btn-play').textContent = '▶️ Lire';
+  clearInterval(playInterval);
+  if (audioPlayer && audioLoaded) {
+    audioPlayer.pause();
+    audioPlayer.currentTime = audioTrimIn;
+  }
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  if (typeof voixEnCours !== 'undefined' && voixEnCours) voixEnCours.pause();
+  currentTime = 0;
+  lastTickTime = 0;
+  triggeredIds.clear(); voixJouees.clear();
+  document.getElementById('timeline-scroll').scrollLeft = 0;   // retour au début
+  updatePlayhead();
+}
+
+document.getElementById('btn-play').addEventListener('click', togglePlay);
+document.getElementById('btn-stop').addEventListener('click', stopPlay);
+
+// Fonction unifiée et sécurisée de chargement audio (affichage immédiat)
+async function loadAudioFile(file) {
+  if (!file) return;
+  stopPlay();
+  destroyAudioPlayer();
+
+  audioFileName = file.name;
+  currentAudioFile = file;
+  audioLoaded = true;
+  rawAudioDuration = 30;
+  audioTrimIn = 0.0;
+  audioTrimOut = 30;
+  waveformPeaks = [];
+
+  const nameEl = document.getElementById('audio-name');
+  nameEl.textContent = '✅ ' + file.name;
+  nameEl.style.color = '#10b981';
+  document.getElementById('audio-alert').style.display = 'none';
+
+  // Affichage immédiat sur la timeline avant même la fin du décodage
+  selectEvent('AUDIO');
+  renderTimeline();
+
+  currentBlobUrl = URL.createObjectURL(file);
+  audioPlayer = new Audio();
+  audioPlayer.preload = 'auto';
+
+  const applyDuration = (dur) => {
+    if (!dur || isNaN(dur) || !isFinite(dur)) return;
+    rawAudioDuration = dur;
+    audioTrimIn = 0.0;
+    audioTrimOut = dur;
+    totalDuration = Math.max(totalDuration, Math.ceil(audioStartTime + dur));
+    document.getElementById('duration-input').value = totalDuration;
+    if (selectedId === 'AUDIO') updateAudioPanel();
+    renderTimeline();
+  };
+
+  // Écouteur attaché AVANT d'affecter .src
+  audioPlayer.addEventListener('loadedmetadata', () => applyDuration(audioPlayer.duration));
+  audioPlayer.src = currentBlobUrl;
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    decodedAudioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+    applyDuration(decodedAudioBuffer.duration);
+
+    const channelData = decodedAudioBuffer.getChannelData(0);
+    const samples = Math.min(3000, Math.ceil(decodedAudioBuffer.duration * 15));
+    const blockSize = Math.max(1, Math.floor(channelData.length / samples));
+    waveformPeaks = [];
+    for (let i = 0; i < samples; i++) {
+      let max = 0;
+      for (let j = 0; j < blockSize; j++) {
+        const val = Math.abs(channelData[i * blockSize + j]);
+        if (val > max) max = val;
+      }
+      waveformPeaks.push(max);
+    }
+    await audioCtx.close();
+    renderTimeline();
+  } catch (err) {
+    decodedAudioBuffer = null;
+    waveformPeaks = [];
+    renderTimeline();
+  }
+}
+
+function loadTxtFile(file, keepExistingAudio = false) {
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const lines = ev.target.result.split(/\r?\n/);
+    events = [];
+    
+    if (!keepExistingAudio) {
+      destroyAudioPlayer();
+      audioFileName = '';
+      audioStartTime = 0.0;
+      rawAudioDuration = 0;
+      audioTrimIn = 0;
+      audioTrimOut = 0;
+      decodedAudioBuffer = null;
+      waveformPeaks = [];
+      document.getElementById('audio-alert').style.display = 'none';
+      const nameEl = document.getElementById('audio-name');
+      nameEl.textContent = 'Aucun audio';
+      nameEl.style.color = 'var(--muted)';
+    }
+
+    let maxT = 30;
+    lines.forEach(l => {
+      l = l.trim();
+      if (!l || l.startsWith('#')) return;
+      const m = l.match(/^(\d+(?:\.\d+)?)\s+(\S+)(?:\s+(.*))?$/);
+      if (!m) return;
+      const t = parseFloat(m[1]);
+      const act = m[2].toLowerCase();
+      const param = (m[3] || '').trim();
+      if (t > maxT) maxT = Math.ceil(t + 2);
+      if (act === 'musique') {
+        audioStartTime = t;
+        if (!keepExistingAudio) {
+          audioFileName = param;
+          const nameEl = document.getElementById('audio-name');
+          nameEl.textContent = '⚠️ ' + param;
+          nameEl.style.color = '#f59e0b';
+          document.getElementById('audio-alert-text').textContent = `⚠️ Le .txt ne contient que le nom « ${param} ». Cliquez sur « 🎵 Audio » (ou glissez le MP3 sur la grille) pour entendre la musique.`;
+          document.getElementById('audio-alert').style.display = 'flex';
+        }
+      }
+      else if (act !== 'fin' && TRACKS.some(tr => tr.id === act)) {
+        events.push({ id: nextId++, time: t, type: act, param });
+      }
+    });
+    totalDuration = Math.max(maxT, audioLoaded ? Math.ceil(audioStartTime + getEffectiveAudioDuration()) : 30);
+    document.getElementById('duration-input').value = totalDuration;
+    stopPlay();
+    selectEvent(null);
+    renderTimeline();
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+
+async function handleMultipleFiles(fileList) {
+  const files = Array.from(fileList);
+  const txtFile = files.find(f => f.name.toLowerCase().endsWith('.txt'));
+  const audFile = files.find(f => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(f.name));
+
+  if (audFile) await loadAudioFile(audFile);
+  if (txtFile) loadTxtFile(txtFile, Boolean(audFile));
+}
+
+document.getElementById('audio-input').addEventListener('change', (e) => {
+  if (e.target.files[0]) loadAudioFile(e.target.files[0]);
+  e.target.value = '';
+});
+
+document.getElementById('import-files').addEventListener('change', (e) => {
+  if (e.target.files.length) handleMultipleFiles(e.target.files);
+  e.target.value = '';
+});
+
+const dropZone = document.getElementById('drop-zone');
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); });
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  if (e.dataTransfer.files.length) handleMultipleFiles(e.dataTransfer.files);
+});
+
+document.getElementById('zoom-slider').addEventListener('input', (e) => {
+  pxPerSec = parseInt(e.target.value);
+  renderTimeline();
+});
+
+document.getElementById('duration-input').addEventListener('change', (e) => {
+  totalDuration = Math.max(10, parseInt(e.target.value) || 60);
+  renderTimeline();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  else if (e.code === 'Delete' && selectedId && selectedId !== 'AUDIO') { events = events.filter(x => x.id !== selectedId); selectEvent(null); renderTimeline(); }
+  else if (e.key.toLowerCase() === 'a') poserEnDirect('ailes', '');
+  else if (e.key.toLowerCase() === 'g') poserEnDirect('tourner', 'gauche 90');
+  else if (e.key.toLowerCase() === 'd') poserEnDirect('tourner', 'droite 90');
+  else if (e.key.toLowerCase() === 'y') poserEnDirect('yeux', 'cligner 2');
+  else if (e.key.toLowerCase() === 'b') poserEnDirect('bec', 'bavarder 3');
+  else if (e.key.toLowerCase() === 'l') poserEnDirect('lumiere', 'deux 255');
+});
+
+document.getElementById('btn-export').addEventListener('click', () => {
+  const sorted = [...events].sort((a, b) => a.time - b.time);
+  let lines = ['# Chorégraphie créée avec Attitune Studio (Tux-droid-revival)', '# Format : temps action paramètres', ''];
+  if (audioFileName) lines.push(`${audioStartTime.toFixed(1)} musique ${audioFileName}`);
+  sorted.forEach(ev => {
+    const line = ev.param ? `${ev.time.toFixed(1)} ${ev.type} ${ev.param}` : `${ev.time.toFixed(1)} ${ev.type}`;
+    lines.push(line);
+  });
+  const audioEnd = audioFileName ? (audioStartTime + getEffectiveAudioDuration()) : 0;
+  const lastEv = sorted.length ? sorted[sorted.length - 1].time + 1.0 : 5.0;
+  const endT = Math.max(audioEnd, lastEv);
+  lines.push(`${endT.toFixed(1)} fin`);
+
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'ma-choregraphie.txt';
+  a.click();
+});
+
+// Sauvegarde complète au format .att (chorégraphie + audio embarqué)
+document.getElementById('btn-save-att').addEventListener('click', async () => {
+  let audioBase64 = null;
+  let audioMime = 'audio/mpeg';
+
+  if (currentAudioFile) {
+    audioMime = currentAudioFile.type || 'audio/mpeg';
+    audioBase64 = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.readAsDataURL(currentAudioFile);
+    });
+  }
+
+  const projet = {
+    version: '1.0',
+    totalDuration,
+    events,
+    audio: audioFileName ? {
+      fileName: audioFileName,
+      startTime: audioStartTime,
+      trimIn: audioTrimIn,
+      trimOut: audioTrimOut,
+      mime: audioMime,
+      dataUrl: audioBase64
+    } : null
+  };
+
+  const blob = new Blob([JSON.stringify(projet)], { type: 'application/json;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  const nomBase = audioFileName ? audioFileName.replace(/\.[^/.]+$/, '') : 'ma-choregraphie';
+  a.download = `${nomBase}.att`;
+  a.click();
+});
+
+// ---------------------------------------------------------------
+//  Vraies Attitunes de Kysoh (.att = archive ZIP : scene.xml + wavs/*.wav),
+//  y compris celles exportées par le studio d'Attitunes à fond clair.
+//  Les commandes sont traduites comme dans ce studio ; tous les sons sont
+//  réunis en une seule piste audio, placée sur la timeline.
+// ---------------------------------------------------------------
+async function lireZip(buffer) {
+  const v = new DataView(buffer), u8 = new Uint8Array(buffer);
+  let fin = -1;
+  for (let i = buffer.byteLength - 22; i >= Math.max(0, buffer.byteLength - 65557); i--) {
+    if (v.getUint32(i, true) === 0x06054b50) { fin = i; break; }
+  }
+  if (fin < 0) throw new Error("archive ZIP illisible");
+  const nb = v.getUint16(fin + 10, true);
+  let pos = v.getUint32(fin + 16, true);
+  const entrees = {};
+  const latin = new TextDecoder('latin1'), utf8 = new TextDecoder('utf-8');
+  for (let k = 0; k < nb; k++) {
+    if (v.getUint32(pos, true) !== 0x02014b50) break;
+    const drapeaux = v.getUint16(pos + 8, true), methode = v.getUint16(pos + 10, true);
+    const taille = v.getUint32(pos + 20, true);
+    const ln = v.getUint16(pos + 28, true), lx = v.getUint16(pos + 30, true), lc = v.getUint16(pos + 32, true);
+    const local = v.getUint32(pos + 42, true);
+    const nomBrut = u8.subarray(pos + 46, pos + 46 + ln);
+    const nom = (drapeaux & 0x800 ? utf8 : latin).decode(nomBrut);
+    pos += 46 + ln + lx + lc;
+    if (nom.endsWith('/') || nom.endsWith('\\')) continue;
+    const debut = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+    const donnees = u8.slice(debut, debut + taille);
+    let contenu;
+    if (methode === 0) contenu = donnees;
+    else if (methode === 8) {
+      const flux = new Blob([donnees]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      contenu = new Uint8Array(await new Response(flux).arrayBuffer());
+    } else continue;
+    entrees[nom.replace(/\\/g, '/')] = contenu;
+  }
+  return entrees;
+}
+
+function wavDepuisBuffer(buf) {
+  const n = buf.length, taux = buf.sampleRate;
+  const sortie = new DataView(new ArrayBuffer(44 + n * 2));
+  const ecr = (o, t) => { for (let i = 0; i < t.length; i++) sortie.setUint8(o + i, t.charCodeAt(i)); };
+  ecr(0, 'RIFF'); sortie.setUint32(4, 36 + n * 2, true); ecr(8, 'WAVE'); ecr(12, 'fmt ');
+  sortie.setUint32(16, 16, true); sortie.setUint16(20, 1, true); sortie.setUint16(22, 1, true);
+  sortie.setUint32(24, taux, true); sortie.setUint32(28, taux * 2, true); sortie.setUint16(32, 2, true);
+  sortie.setUint16(34, 16, true); ecr(36, 'data'); sortie.setUint32(40, n * 2, true);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) { const x = Math.max(-1, Math.min(1, d[i])); sortie.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7FFF, true); }
+  return new Blob([sortie], { type: 'audio/wav' });
+}
+
+async function loadKysohAtt(file) {
+  const fichiers = await lireZip(await file.arrayBuffer());
+  let scene = null;
+  const wavs = {};
+  for (const [nom, contenu] of Object.entries(fichiers)) {
+    const court = nom.split('/').pop();
+    if (/^scene\.xml$/i.test(court)) scene = new TextDecoder('utf-8').decode(contenu);
+    else if (/\.wav$/i.test(court)) wavs[court.toLowerCase()] = contenu;
+  }
+  if (!scene) throw new Error("scene.xml introuvable dans ce fichier .att");
+  const xml = new DOMParser().parseFromString(scene, 'application/xml');
+  const val = (el, nom) => { const x = el.getElementsByTagName(nom)[0]; return x ? x.textContent.trim() : ''; };
+  const entete = xml.getElementsByTagName('header')[0];
+  const titre = (entete && val(entete, 'name')) || file.name.replace(/\.att$/i, '');
+  const longueur = entete ? (parseFloat(val(entete, 'length')) || 0) : 0;
+  const timeline = xml.getElementsByTagName('timeline')[0];
+  const nouveaux = [], sons = [];
+  let derniereAile = -10, ignores = 0, id = 1;
+  const ajout = (type, t, param) => nouveaux.push({ id: id++, time: Math.round(t * 10) / 10, type, param: param || '' });
+  for (const bloc of (timeline ? Array.from(timeline.children) : [])) {
+    const cmd = val(bloc, 'cmd').toLowerCase();
+    const t = parseFloat(val(bloc, 'start_time')) || 0;
+    const d = parseFloat(val(bloc, 'duration')) || 0;
+    const n = Math.round(parseFloat(val(bloc, 'count')) || 0);
+    if (cmd === 'wav_play') { const w = wavs[val(bloc, 'wav_name').toLowerCase()]; if (w) sons.push({ t, w }); else ignores++; }
+    else if (cmd.startsWith('tts')) { const txt = val(bloc, 'text') || val(bloc, 'sentence'); if (txt) ajout('dire', t, txt); else ignores++; }
+    else if (/^(wing|flipper)/.test(cmd)) {
+      if (/down|off|stop/.test(cmd)) continue;
+      const fois = n > 0 ? Math.ceil(n / 4) : 1;
+      for (let i = 0; i < fois; i++) { const ti = t + 2 * i; if (ti - derniereAile >= 1.8) { ajout('ailes', ti); derniereAile = ti; } }
+    }
+    else if (cmd.startsWith('eye')) {
+      if (/open/.test(cmd)) ajout('yeux', t, 'ouvrir');
+      else if (/close/.test(cmd)) ajout('yeux', t, 'fermer');
+      else if (!/off|stop/.test(cmd)) ajout('yeux', t, 'cligner ' + Math.max(1, n));
+    }
+    else if (cmd.startsWith('mouth')) {
+      if (/open/.test(cmd)) ajout('bec', t, 'ouvrir');
+      else if (/close/.test(cmd)) ajout('bec', t, 'fermer');
+      else if (!/off|stop/.test(cmd)) ajout('bec', t, 'bavarder ' + Math.max(1, n));
+    }
+    else if (cmd.startsWith('spin')) {
+      if (/off|stop/.test(cmd)) continue;
+      const sens = /r(ight)?_|right|spinr/.test(cmd) ? 'droite' : 'gauche';
+      const deg = n > 0 ? n * 90 : Math.max(90, Math.round(Math.max(0.5, d) * 240 / 90) * 90);
+      ajout('tourner', t, sens + ' ' + deg);
+    }
+    else if (cmd.startsWith('led')) {
+      const oeil = /^ledl|left/.test(cmd) ? 'gauche' : /^ledr|right/.test(cmd) ? 'droit' : 'deux';
+      if (/off/.test(cmd)) ajout('lumiere', t, oeil + ' 0');
+      else if (/blink|pulse|fade/.test(cmd)) {
+        const pas = 0.25;
+        let etapes = Math.max(2, Math.floor(Math.max(d, 0.6) / pas));
+        if (n > 0) etapes = Math.min(etapes, n);
+        for (let i = 0; i < etapes; i++) ajout('lumiere', t + pas * i, oeil + (i % 2 ? ' 0' : ' 255'));
+        ajout('lumiere', t + pas * etapes, oeil + ' 0');
+      }
+      else ajout('lumiere', t, oeil + ' 255');
+    }
+    else ignores++;
+  }
+
+  // tous les sons réunis en une seule piste (le studio n'a qu'une piste audio)
+  stopPlay();
+  destroyAudioPlayer();
+  audioFileName = ''; currentAudioFile = null; audioStartTime = 0;
+  let fichierAudio = null, debutAudio = 0;
+  if (sons.length) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const decodes = [];
+    for (const s of sons) {
+      try { decodes.push({ t: s.t, b: await ctx.decodeAudioData(s.w.slice().buffer) }); } catch (e) { ignores++; }
+    }
+    await ctx.close();
+    if (decodes.length) {
+      debutAudio = Math.min(...decodes.map(x => x.t));
+      const taux = 22050;
+      const fin = Math.max(...decodes.map(x => x.t - debutAudio + x.b.duration));
+      const mix = new OfflineAudioContext(1, Math.ceil(fin * taux) + taux, taux);
+      for (const x of decodes) {
+        const src = mix.createBufferSource(); src.buffer = x.b; src.connect(mix.destination); src.start(x.t - debutAudio);
+      }
+      const rendu = await mix.startRendering();
+      fichierAudio = new File([wavDepuisBuffer(rendu)], titre.replace(/[\\/:*?"<>|]/g, '_') + '.wav', { type: 'audio/wav' });
+    }
+  }
+
+  events = nouveaux;
+  nextId = id;
+  totalDuration = Math.max(30, Math.ceil(Math.max(longueur, ...nouveaux.map(e => e.time + 1))));
+  document.getElementById('duration-input').value = totalDuration;
+  if (fichierAudio) {
+    audioStartTime = Math.round(debutAudio * 10) / 10;
+    await loadAudioFile(fichierAudio);
+  } else {
+    document.getElementById('audio-name').textContent = 'Aucun audio';
+    document.getElementById('audio-name').style.color = 'var(--muted)';
+  }
+  selectEvent(null);
+  renderTimeline();
+  document.getElementById('audio-alert-text').textContent = '✅ Attitune Kysoh « ' + titre + ' » ouverte : ' + nouveaux.length + ' blocs, ' +
+    sons.length + ' son(s) réunis sur la piste audio' + (ignores ? ', ' + ignores + ' commande(s) sans équivalent ignorée(s)' : '') +
+    '. « 📦 Sauver .att » l\'enregistrera au format de ce studio.';
+  document.getElementById('audio-alert').style.display = 'flex';
+}
+
+// Ouverture d'un fichier .att complet (format de ce studio, ou vraie Attitune Kysoh)
+async function loadAttFile(file) {
+  const tete = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  if (tete[0] === 0x50 && tete[1] === 0x4B) {          // « PK » : archive ZIP de Kysoh
+    try { await loadKysohAtt(file); }
+    catch (e) { alert("Impossible d'ouvrir cette Attitune Kysoh : " + e.message); }
+    return;
+  }
+  const text = await file.text();
+  let projet;
+  try { projet = JSON.parse(text); }
+  catch (e) { alert("Ce fichier .att n'est ni une Attitune de ce studio ni une Attitune Kysoh."); return; }
+  stopPlay();
+  destroyAudioPlayer();
+
+  events = projet.events || [];
+  nextId = events.reduce((max, e) => Math.max(max, e.id || 0), 0) + 1;
+  totalDuration = projet.totalDuration || 60;
+  document.getElementById('duration-input').value = totalDuration;
+
+  if (projet.audio && projet.audio.dataUrl) {
+    const res = await fetch(projet.audio.dataUrl);
+    const blob = await res.blob();
+    const restoredFile = new File([blob], projet.audio.fileName, { type: projet.audio.mime || 'audio/mpeg' });
+    audioStartTime = projet.audio.startTime || 0;
+    await loadAudioFile(restoredFile);
+    if (projet.audio.trimOut > 0) {
+      audioTrimIn = projet.audio.trimIn || 0;
+      audioTrimOut = Math.min(rawAudioDuration, projet.audio.trimOut);
+      updateAudioPanel();
+    }
+  } else {
+    audioFileName = '';
+    currentAudioFile = null;
+    document.getElementById('audio-name').textContent = 'Aucun audio';
+    document.getElementById('audio-name').style.color = 'var(--muted)';
+  }
+  selectEvent(null);
+  renderTimeline();
+}
+
+// Prise en charge des .att dans handleMultipleFiles
+const origHandleFiles = handleMultipleFiles;
+handleMultipleFiles = async function(fileList) {
+  const files = Array.from(fileList);
+  const attFile = files.find(f => f.name.toLowerCase().endsWith('.att'));
+  if (attFile) {
+    await loadAttFile(attFile);
+    return;
+  }
+  await origHandleFiles(fileList);
+};
+// ---------------------------------------------------------------
+//  Faire bouger le vrai Tux. Le studio envoie chaque action à la télécommande
+//  (service local, port 8765), qui la transmet à Tux par sa connexion permanente.
+//  Ajouté pour la version Linux de Tux-droid-revival.
+// ---------------------------------------------------------------
+const TELECOMMANDE = 'http://localhost:8765';
+const voixJouees = new Set();
+
+const AVANCE_TUX = 0.2;          // les mouvements partent 0,2 s avant le son entendu (délai de Tux)
+
+// Réglage « Retard du son » : temps que met la musique à sortir de Tux.
+// Il est retenu d'une fois sur l'autre.
+function retardSon() {
+  const v = parseFloat(String(document.getElementById('retard-son').value).replace(',', '.'));
+  return isNaN(v) ? 0 : Math.max(0, Math.min(3, v));
+}
+try {
+  const memo = localStorage.getItem('tux-retard-son');
+  if (memo !== null) document.getElementById('retard-son').value = memo;
+} catch (e) {}
+document.getElementById('retard-son').addEventListener('change', () => {
+  try { localStorage.setItem('tux-retard-son', String(retardSon())); } catch (e) {}
+});
+let telecommandeOk = false;
+let connexionDemandee = false;
+let debutLecture = 0;
+let voixEnCours = null;
+const voixCache = {};
+
+function tuxActif() { return telecommandeOk && document.getElementById('tux-actif').checked; }
+
+async function verifierTelecommande() {
+  try {
+    const r = await fetch(TELECOMMANDE + '/ping', { cache: 'no-store' });
+    telecommandeOk = r.ok;
+  } catch (e) { telecommandeOk = false; }
+  const etat = document.getElementById('tux-etat');
+  etat.textContent = telecommandeOk ? 'télécommande ✓' : 'télécommande fermée';
+  etat.style.color = telecommandeOk ? '#10b981' : 'var(--muted)';
+  if (!telecommandeOk) { connexionDemandee = false; return; }
+  if (!connexionDemandee && document.getElementById('tux-actif').checked) {
+    connexionDemandee = true;              // ouvre la connexion permanente avec Tux à l'avance
+    fetch(TELECOMMANDE + '/connecter').catch(() => {});
+  }
+}
+
+function envoyerTux(ev, force) {
+  if (!ev || !telecommandeOk || (!force && !document.getElementById('tux-actif').checked)) return;
+  fetch(TELECOMMANDE + '/action?type=' + encodeURIComponent(ev.type) +
+        '&param=' + encodeURIComponent(ev.param || '')).catch(() => {});
+}
+
+function poserEnDirect(type, param) {
+  const ev = addEvent(type, isPlaying ? Math.max(0, currentTime - retardSon()) : currentTime, param);
+  triggeredIds.add(ev.id);       // déjà joué : la lecture ne le renverra pas
+  envoyerTux(ev);
+  animerApercu(ev);
+}
+
+// Voix renforcée de la télécommande (elle sort par Tux) ; sinon voix du navigateur
+function chargerVoix(texte) {
+  if (!voixCache[texte]) {
+    voixCache[texte] = fetch(TELECOMMANDE + '/voix?texte=' + encodeURIComponent(texte))
+      .then(r => { if (!r.ok) throw new Error('voix'); return r.blob(); })
+      .then(b => URL.createObjectURL(b))
+      .catch(() => { delete voixCache[texte]; return null; });
+  }
+  return voixCache[texte];
+}
+
+async function direTexte(texte) {
+  if (telecommandeOk) {
+    const url = await chargerVoix(texte);
+    if (url) {
+      if (voixEnCours) voixEnCours.pause();
+      voixEnCours = new Audio(url);
+      voixEnCours.play().catch(() => {});
+      return;
+    }
+  }
+  speakText(texte);
+}
+
+document.getElementById('tux-actif').addEventListener('change', () => { connexionDemandee = false; verifierTelecommande(); });
+verifierTelecommande();
+setInterval(verifierTelecommande, 3000);
+
+// ---------------------------------------------------------------
+//  Aperçu : le petit Tux animé, repris du studio d'Attitunes à fond clair.
+//  etat(t) calcule la pose de Tux à l'instant t d'après les blocs.
+// ---------------------------------------------------------------
+let animationApercu = null;
+
+function lireParam(ev) {
+  const m = String(ev.param || '').trim().split(/\s+/);
+  const n = parseInt(m[1], 10);
+  switch (ev.type) {
+    case 'tourner': return { sens: m[0] === 'droite' ? 'droite' : 'gauche', deg: isNaN(n) ? 90 : n };
+    case 'yeux': case 'bec': return { action: m[0] || '', n: isNaN(n) ? 3 : n };
+    case 'lumiere': return { oeil: m[0] || 'deux', int: isNaN(n) ? 255 : n };
+    default: return {};
+  }
+}
+
+function dureeApercu(ev, p) {
+  switch (ev.type) {
+    case 'ailes': return 2;
+    case 'tourner': return Math.max(0.3, p.deg / 360);
+    case 'yeux': return p.action === 'cligner' ? Math.max(0.4, p.n * 0.4) : 0.3;
+    case 'bec': return p.action === 'bavarder' ? Math.max(0.3, p.n * 0.3) : 0.3;
+    case 'dire': return Math.max(1, String(ev.param || '').split(/\s+/).filter(Boolean).length * 0.38 + 0.4);
+    default: return 0.3;
+  }
+}
+
+function etat(t) {
+  const s = { angle: 0, aile: 0, ferme: 0, bec: 0, ledG: 0, ledD: 0, bulle: '' };
+  let fermeBase = 0, becBase = 0;
+  for (const ev of [...events].sort((a, b) => a.time - b.time)) {
+    if (ev.time > t) break;
+    const p = lireParam(ev), d = dureeApercu(ev, p);
+    const q = Math.min(1, (t - ev.time) / d), actif = t < ev.time + d;
+    switch (ev.type) {
+      case 'tourner': s.angle += (p.sens === 'droite' ? 1 : -1) * p.deg * q; break;
+      case 'ailes': if (actif) s.aile = Math.abs(Math.sin(q * Math.PI * 2)); break;
+      case 'yeux':
+        if (p.action === 'ouvrir') fermeBase = 0;
+        else if (p.action === 'fermer') fermeBase = 1;
+        else if (actif) s.ferme = Math.abs(Math.sin(q * Math.PI * p.n));
+        break;
+      case 'bec':
+        if (p.action === 'ouvrir') becBase = 1;
+        else if (p.action === 'fermer') becBase = 0;
+        else if (actif) s.bec = Math.abs(Math.sin(q * Math.PI * p.n));
+        break;
+      case 'dire': if (actif) { s.bec = Math.max(s.bec, Math.abs(Math.sin((t - ev.time) * 9))); s.bulle = ev.param; } break;
+      case 'lumiere':
+        if (p.oeil !== 'droit') s.ledG = Math.max(0, Math.min(255, p.int)) / 255;
+        if (p.oeil !== 'gauche') s.ledD = Math.max(0, Math.min(255, p.int)) / 255;
+        break;
+    }
+  }
+  s.ferme = Math.max(s.ferme, fermeBase);
+  s.bec = Math.max(s.bec, becBase);
+  return s;
+}
+
+function rendreApercu(t) {
+  const s = etat(t);
+  const $ = (id) => document.getElementById(id);
+  // Rotation : le corps ne devient jamais un simple trait ; de trois-quarts et de
+  // profil, le visage glisse vers le côté où Tux regarde ; de dos, il disparaît.
+  const rad = s.angle * Math.PI / 180, c = Math.cos(rad), sn = Math.sin(rad);
+  const sx = 0.6 + 0.4 * Math.abs(c);
+  $('corps-tournant').setAttribute('transform', 'translate(130 0) scale(' + sx.toFixed(3) + ' 1) translate(-130 0)');
+  const fs = Math.max(0.45, Math.abs(c));
+  $('face').setAttribute('transform', 'translate(' + (sn * 30).toFixed(1) + ' 0) translate(130 0) scale(' + fs.toFixed(3) + ' 1) translate(-130 0)');
+  $('face').style.opacity = c > -0.2 ? 1 : 0;
+  $('aile-g').setAttribute('transform', 'rotate(' + (s.aile * 40).toFixed(1) + ' 82 150)');
+  $('aile-d').setAttribute('transform', 'rotate(' + (-s.aile * 40).toFixed(1) + ' 178 150)');
+  const hp = (26 * s.ferme).toFixed(1);
+  $('paupiere-g').setAttribute('height', hp); $('paupiere-d').setAttribute('height', hp);
+  $('bec-bas').setAttribute('transform', 'translate(0 ' + (s.bec * 8).toFixed(1) + ')');
+  $('led-g').setAttribute('opacity', s.ledG.toFixed(2));
+  $('led-d').setAttribute('opacity', s.ledD.toFixed(2));
+  const bulle = $('bulle');
+  if (s.bulle) { bulle.style.display = 'block'; bulle.textContent = '« ' + s.bulle + ' »'; } else bulle.style.display = 'none';
+}
+
+// Hors lecture, rejoue un bloc dans l'aperçu (pose au clavier, « Tester sur Tux »)
+function animerApercu(ev) {
+  if (!ev || isPlaying) return;
+  if (animationApercu) cancelAnimationFrame(animationApercu);
+  const d = dureeApercu(ev, lireParam(ev)) + 0.3, debut = performance.now();
+  const pas = () => {
+    const e = (performance.now() - debut) / 1000;
+    if (e > d || isPlaying) { animationApercu = null; rendreApercu(currentTime); return; }
+    rendreApercu(ev.time + e);
+    animationApercu = requestAnimationFrame(pas);
+  };
+  animationApercu = requestAnimationFrame(pas);
+}
+
+initTracks();
+renderTimeline();
+</script>
+</body>
+</html>

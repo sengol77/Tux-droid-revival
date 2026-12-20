@@ -1,12 +1,20 @@
 # Tux Droid Revival
 
-Faire revivre un **Tux Droid** (le robot pingouin de Kysoh, 2007) sur un PC récent sous **Windows 11** ou **Linux** (Debian 13 / Emmabuntüs) : mouvements, rotation fluide, voix en français et chorégraphies en musique.
+Faire revivre un **Tux Droid** (le robot pingouin de Kysoh, 2007) sur un PC récent sous **Windows 11** : mouvements, rotation fluide, voix en français et chorégraphies en musique.
 
 > **À savoir avant de commencer :** je ne suis pas développeur et je ne connais presque rien à la programmation. Le code de ce dépôt a été écrit avec l'aide de Claude (Anthropic), puis testé sur mon propre Tux. Je le partage tel quel, sans garantie, et **je ne pourrai pas apporter d'aide technique** sur le code. N'hésitez pas à l'améliorer vous-même.
 >
 > *I am not a developer and know almost nothing about coding. This code was written with the help of Claude (Anthropic) and tested on my own Tux. It is shared as is, without warranty, and I will not be able to provide technical support.*
 
-*English summary: a French remote-control app and choreography player for the Tux Droid robot on Windows 11 and Linux (Debian 13), built on top of [ScayTux](https://github.com/Scayar/ScayTux), plus a fix for ScayTux's jerky rotation (the spin command was sent with a motor speed of 0).*
+*English summary: a French remote-control app and choreography player for the Tux Droid robot on Windows 11, built on top of [ScayTux](https://github.com/Scayar/ScayTux), plus a fix for ScayTux's jerky rotation (the spin command was sent with a motor speed of 0).*
+
+## Installation la plus simple (Windows)
+
+1. Téléchargez le dossier [`installateur`](installateur) (bouton vert **Code → Download ZIP** du dépôt, puis prenez le dossier `installateur`), ou le fichier `Installer-Tux.zip` s'il est proposé.
+2. Avant d'extraire le ZIP : clic droit → Propriétés → cocher **Débloquer** → OK, puis **Extraire tout**.
+3. Double-cliquez sur **Installer Tux.bat** et attendez le message « Tux est installé ! ».
+
+L'installateur télécharge [ma version de ScayTux](https://github.com/sengol77/ScayTux), y ajoute les correctifs, la télécommande et les deux studios, recopie vos créations depuis une ancienne installation (renommée, jamais effacée), compile, puis crée trois raccourcis sur le bureau. Il faut seulement un JDK (par exemple Temurin 21) déjà installé.
 
 ## Contenu du dépôt
 
@@ -15,11 +23,6 @@ tuxdroid-revival/
 ├── telecommande/
 │   ├── Tux-Commande.ps1      la télécommande en français (fenêtre à boutons)
 │   └── Lancer Tux.bat        double-cliquer ici pour l'ouvrir
-├── linux/
-│   ├── tux-commande.py       la même télécommande pour Linux (Python)
-│   ├── installer-linux.sh    installation en une commande (Debian 13)
-│   ├── diagnostic-tux.sh     vérifie le poisson, les droits, le son, Java
-│   └── LISEZ-MOI-LINUX.md    le guide Linux complet
 ├── scaytux-correctifs/
 │   ├── TuxDroid.java         rotation corrigée (un seul ordre, avec vitesse)
 │   ├── Command.java          ordre de rotation complet : angle + vitesse
@@ -90,25 +93,6 @@ Remplacez `VOUS` par votre nom d'utilisateur Windows.
 3. Allumez Tux (interrupteur sur ON), branchez le poisson, attendez que ses yeux soient **fixes**.
 4. Double-cliquez sur **Lancer Tux.bat**.
 
-## Version Linux (Debian 13 / Emmabuntüs)
-
-La télécommande existe aussi pour Linux, réécrite en Python, avec les mêmes fonctions : mouvements, parole, chorégraphies, import d'Attitunes, service de voix pour le studio. Elle utilise une voix française naturelle et hors ligne (**Piper**) avec un réglage de vitesse. Testée sur Emmabuntüs (Debian 13).
-
-Comme la version Windows, elle a été entièrement écrite par Claude (Anthropic), au fil d'une conversation : je ne sais pas programmer, je décrivais ce que je voulais, je testais sur mon Tux et je rapportais ce qui se passait (par exemple : « la voix est un peu rapide »), et Claude corrigeait.
-
-Le plus simple : [ma version de ScayTux](https://github.com/sengol77/ScayTux) contient déjà tout. Dans un terminal :
-
-```bash
-sudo apt install git
-git clone https://github.com/sengol77/ScayTux
-cd ScayTux
-bash linux/installer-linux.sh
-```
-
-L'installateur installe Java, Maven et les outils son, donne l'accès au poisson USB, construit ScayTux, installe la voix et crée les raccourcis **Tux Droid** et **Tux Droid Studio**. Le studio demande **Chromium** (Firefox ne gère pas WebHID). Guide complet : [linux/LISEZ-MOI-LINUX.md](linux/LISEZ-MOI-LINUX.md).
-
-> Sous Linux comme sous Windows, **ne mettez jamais à jour le firmware de Tux**. Rien dans ce dépôt n'y touche, et les paquets TuxBox de Kysoh (qui contiennent l'outil de mise à jour) ne sont pas nécessaires.
-
 ## Utilisation
 
 La télécommande propose :
@@ -143,6 +127,8 @@ Le bouton **« Importer une Attitune (.att)... »** convertit une Attitune de Ky
 
 ## Tux Attitunes Studio (éditeur visuel)
 
+> Le dossier `studio` peut contenir deux studios : `tux-attitunes-studio.html` (fond clair), qui pilote Tux directement par le poisson, et `attitune-studio.html` (fond sombre), fait pour la version Linux, qui pilote Tux par la télécommande. Sous Windows, le studio sombre fonctionne aussi, à condition que la télécommande (`Lancer Tux.bat`) soit ouverte.
+
 `studio/tux-attitunes-studio.html` est un éditeur de chorégraphies inspiré de l'Attitunes Studio de Kysoh. Il s'ouvre par un double-clic, dans n'importe quel navigateur récent, sans installation ni connexion Internet.
 
 - Une **chronologie** avec une piste par élément : sons, parole, ailes, rotation, yeux, bec, lumière, animations ScayTux. Les blocs se placent par double-clic et se déplacent à la souris.
@@ -152,18 +138,6 @@ Le bouton **« Importer une Attitune (.att)... »** convertit une Attitune de Ky
 - **Exporter en .att (Kysoh)** : enregistre votre création comme une vraie Attitune au format Kysoh (`<nom>\scene.xml` + `<nom>\wavs\*.wav`). Les sons sont convertis automatiquement en WAV 8000 Hz, 8 bits, mono ; si la télécommande est ouverte, les phrases sont incluses comme sons, avec la voix renforcée. Testé : Attitune de Kysoh modifiée, exportée puis rouverte dans le studio sans perte. Les noms et paramètres des commandes ont été vérifiés dans le code du logiciel TuxBox 2.0 de Kysoh : `wav_play`, `wings_on`, `mouth_on/open/close`, `eyes_on/open/close`, `spinl_on`/`spinr_on` (quarts de tour), `leds_on/off`, `ledl_on`/`ledr_on`, `leds_blink`, `tts_play` (voix Bruno).
 
 L'aperçu est indicatif : sur le vrai Tux, les durées peuvent varier un peu.
-
-## Attitune Studio (nouvel éditeur)
-
-`studio/attitune-studio.html` est un second éditeur, plus simple et à fond sombre : une piste par élément, une piste audio avec forme d'onde que l'on peut couper au début et à la fin, des raccourcis clavier pour poser les mouvements en écoutant la musique (A ailes, G/D tourner, Y yeux, B bec, L lumière), et l'export en `.txt` pour la télécommande.
-
-Comme dans le studio clair, un **petit Tux animé** montre la chorégraphie à l'écran pendant la lecture, et rejoue chaque mouvement posé au clavier.
-
-Si la télécommande Linux est ouverte, la case **« 🐧 Faire bouger Tux »** fait bouger le vrai Tux pendant la lecture et à chaque mouvement posé au clavier.
-
-Son bouton **« Sauver .att »** enregistre la chorégraphie **et la musique** dans un seul fichier. Attention : ce `.att` a son propre format (JSON), différent des Attitunes de Kysoh. Attitune Studio le rouvre, et sous Linux la télécommande sait aussi l'importer pour que Tux le danse ; le studio clair, lui, ne l'ouvre pas.
-
-Attitune Studio ouvre aussi les **vraies Attitunes de Kysoh** (et celles exportées par le studio clair) : les commandes sont traduites et tous les sons réunis sur sa piste audio. Si la musique arrive en retard sur la tête de lecture, réglez **« 🔈 Retard du son »** (environ 0,6 s sur mon PC sous Linux).
 
 ## Conseils matériels
 

@@ -1,0 +1,11 @@
+﻿INSTALLER TUX DROID REVIVAL (Windows)
+
+1. Avant d'extraire ce ZIP : clic droit dessus > Propriétés > cocher « Débloquer » > OK.
+2. Extraire le ZIP (clic droit > Extraire tout).
+3. Brancher le poisson. Pas besoin d'allumer Tux pour l'installation.
+4. Double-cliquer sur « Installer Tux.bat » et attendre le message « Tux est installé ! ».
+
+L'ancienne installation n'est pas effacée : elle est renommée « ScayTux-ancien-date » dans Documents.
+Vos chorégraphies, sons et voix y sont recopiés automatiquement.
+
+Je ne connais rien ou presque au codage et je ne pourrai aider personne dans ce domaine.
