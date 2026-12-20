@@ -1215,6 +1215,64 @@ function Demarrer-ServiceVoix {
         Ecrire-Journal ('Service de voix pour le studio indisponible : ' + $_.Exception.Message)
     }
 }
+# ---------- Mouvements demandés par le studio à fond noir ----------
+#   /connecter                      -> ouvre la connexion permanente avec Tux
+#   /action?type=ailes&param=...    -> fait le mouvement tout de suite
+# Les actions de suite (rouvrir les yeux, refermer le bec) partent un peu plus tard.
+$script:Differes = New-Object System.Collections.ArrayList
+function Differer([double]$secondes, [string]$arguments) {
+    [void]$script:Differes.Add(@{ Quand = (Get-Date).AddSeconds($secondes); Args = $arguments })
+}
+function Lire-Requete($ctx) {
+    $r = @{}
+    foreach ($morceau in $ctx.Request.Url.Query.TrimStart('?').Split('&')) {
+        $i = $morceau.IndexOf('=')
+        if ($i -gt 0) { $r[$morceau.Substring(0, $i)] = [System.Uri]::UnescapeDataString($morceau.Substring($i + 1).Replace('+', ' ')) }
+    }
+    return $r
+}
+function Action-Studio([string]$type, [string]$param) {
+    if (-not (Serveur-Actif)) { [void](Demarrer-Serveur) }
+    $p = @($param.ToLower().Trim() -split '\s+')
+    $nb = 0; if ($p.Count -ge 2) { try { $nb = [int](Lire-Nombre $p[1]) } catch {} }
+    switch ($type.ToLower()) {
+        'ailes' { Envoyer-Tux '--flap' }
+        'tourner' {
+            $dir = 'left'; if ($p[0] -like 'dr*') { $dir = 'right' }
+            $deg = 90; if ($nb -gt 0) { $deg = $nb }
+            $quarts = [Math]::Max(1, [int][Math]::Round($deg / 90.0))
+            if ($caseCame.Checked -and (Serveur-Actif)) { Envoyer-Tux ('--quarts {0} --n {1}' -f $dir, $quarts) }
+            else { Envoyer-Tux ('--spin {0} --val {1}' -f $dir, [Math]::Max(1, [int][Math]::Round($deg * $script:ValeurParDegre))) }
+        }
+        'yeux' {
+            switch -Wildcard ($p[0]) {
+                'ouv*' { Envoyer-Tux '--eyes true' }
+                'fer*' { Envoyer-Tux '--eyes false' }
+                default { if ($nb -le 0) { $nb = 3 }; Envoyer-Tux "--blink $nb"; Differer ($nb * 0.4 + 0.3) '--eyes true' }
+            }
+        }
+        'bec' {
+            switch -Wildcard ($p[0]) {
+                'ouv*' { Envoyer-Tux '--mouth true' }
+                'fer*' { Envoyer-Tux '--mouth false' }
+                default { if ($nb -le 0) { $nb = 4 }; Envoyer-Tux "--talk $nb"; Differer ($nb * 0.2 + 0.3) '--mouth false' }
+            }
+        }
+        'dire' {
+            # la voix est jouée par le studio ; ici, seulement le bec
+            $mots = [Math]::Max(2, @($param -split '\s+' | Where-Object { $_ }).Count)
+            Envoyer-Tux "--talk $mots"; Differer ($mots * 0.2 + 0.3) '--mouth false'
+        }
+        { $_ -in 'lumiere', 'lumière' } {
+            $oeil = 3; if ($p[0] -like 'g*') { $oeil = 1 } elseif ($p[0] -like 'dr*') { $oeil = 2 }
+            $int = 255; if ($p.Count -ge 2) { $int = $nb }
+            Envoyer-Tux ('--led {0} --intensity {1}' -f $oeil, [Math]::Min(255, [Math]::Max(0, $int)))
+        }
+        'animation' { try { Envoyer-Tux ('--combo {0}' -f [int](Lire-Nombre $p[0])) } catch {} }
+        default { return $false }
+    }
+    return $true
+}
 function Repondre-Studio($ctx) {
     $rep = $ctx.Response
     try {
@@ -1226,6 +1284,17 @@ function Repondre-Studio($ctx) {
         if ($chemin -eq '/ping') {
             $o = [System.Text.Encoding]::UTF8.GetBytes('ok'); $rep.ContentType = 'text/plain'
             $rep.OutputStream.Write($o, 0, $o.Length); return
+        }
+        if ($chemin -eq '/connecter') {
+            $ok = Demarrer-Serveur
+            if ($ok) { Ecrire-Journal 'Studio : connexion permanente avec Tux ouverte.' }
+            else { $rep.StatusCode = 503 }
+            return
+        }
+        if ($chemin -eq '/action') {
+            $q = Lire-Requete $ctx
+            if (-not (Action-Studio ([string]$q['type']) ([string]$q['param']))) { $rep.StatusCode = 400 }
+            return
         }
         if ($chemin -eq '/voix' -and $script:Voix) {
             $brut = $ctx.Request.Url.Query.TrimStart('?')
@@ -1253,6 +1322,9 @@ function Repondre-Studio($ctx) {
 $minuteurVoix = New-Object System.Windows.Forms.Timer
 $minuteurVoix.Interval = 100
 $minuteurVoix.Add_Tick({
+    for ($i = $script:Differes.Count - 1; $i -ge 0; $i--) {
+        if ($script:Differes[$i].Quand -le (Get-Date)) { $a = $script:Differes[$i].Args; $script:Differes.RemoveAt($i); Envoyer-Tux $a }
+    }
     if ($script:Ecoute -and $script:TacheEcoute -and $script:TacheEcoute.IsCompleted) {
         $ctx = $null
         try { $ctx = $script:TacheEcoute.Result } catch {}
