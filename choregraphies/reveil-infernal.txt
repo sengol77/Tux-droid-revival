@@ -1,0 +1,35 @@
+﻿# Chorégraphie : Le réveil matin insupportable
+0.0 yeux ouvrir
+0.0 bec fermer
+0.0 lumiere deux 255
+0.5 dire Bip ! Bip ! Bip ! Bip ! Debout ! Il est l'heure !
+3.5 ailes
+4.1 ailes
+4.7 ailes
+5.5 lumiere gauche 255
+5.8 lumiere droit 0
+6.1 lumiere gauche 0
+6.4 lumiere droit 255
+6.7 lumiere deux 255
+7.0 dire Ne touchez pas au bouton snooze ! Je vous surveille !
+10.5 tourner gauche 90
+11.8 tourner droite 180
+13.1 tourner gauche 90
+14.5 dire Ouvrez les yeux ! Le monde appartient aux manchots qui se lèvent tôt !
+18.5 ailes
+19.1 ailes
+19.8 yeux cligner 3
+20.5 dire Allez, on sort de la couette ! Même sous Windows 11, je suis déjà réveillé !
+25.0 lumiere gauche 255
+25.3 lumiere droit 0
+25.6 dire Attention, autodestruction du lit dans cinq ! Quatre ! Trois !
+29.5 tourner droite 360
+32.0 dire Deux ! Un ! Zéro ! Boum !
+34.5 ailes
+35.1 ailes
+35.7 ailes
+36.5 yeux cligner 4
+37.5 dire Bonjour ! Votre café vous attend. Bonne journée !
+41.0 lumiere deux 150
+41.8 ailes
+42.5 fin

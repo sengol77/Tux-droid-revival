@@ -1,0 +1,38 @@
+﻿# Chorégraphie : Commandant de bord en panique
+0.0 yeux ouvrir
+0.0 bec fermer
+0.0 lumiere deux 200
+0.5 dire Mesdames et messieurs, ici votre commandant de bord Tux.
+4.5 ailes
+5.2 dire Bienvenue à bord du vol P C numéro quatre cent quatre à destination de la banquise.
+9.5 tourner gauche 45
+10.5 dire La météo est calme et nos réacteurs à poisson U S B tournent à plein régime.
+15.0 lumiere gauche 255
+15.3 lumiere droit 0
+15.6 lumiere gauche 0
+15.9 lumiere droit 255
+16.2 dire Oups ! Attendez... C'était quoi ce bruit sur l'aile gauche ?!
+19.5 ailes
+20.1 ailes
+20.7 ailes
+21.5 tourner droite 180
+23.2 tourner gauche 180
+25.0 dire Mesdames et messieurs, nous traversons une zone de fortes turbulences numériques !
+29.0 yeux cligner 4
+30.0 dire Attachez vos ceintures et sauvegardez vos fichiers Word immédiatement !
+34.5 lumiere deux 255
+35.0 tourner droite 360
+37.5 ailes
+38.1 ailes
+38.7 ailes
+39.5 dire Accrochez-vous ! Je tente un atterrissage sur le tapis de souris !
+43.5 tourner gauche 90
+44.8 tourner droite 90
+46.0 ailes
+47.0 lumiere deux 100
+47.5 yeux fermer
+48.5 dire Ouf... Nous sommes arrivés. Merci d'avoir voyagé avec Tux Airlines !
+52.5 yeux ouvrir
+53.0 lumiere deux 255
+53.8 ailes
+54.5 fin

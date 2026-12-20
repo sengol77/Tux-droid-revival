@@ -1,0 +1,182 @@
+﻿# Chorégraphie complète (3 minutes / 180s) - Born to Be Alive (131 BPM)
+0.0 
+0.0 yeux ouvrir
+0.0 bec fermer
+0.0 lumiere deux 255
+1.5 lumiere gauche 255
+2.0 lumiere droit 0
+2.5 lumiere gauche 0
+3.0 lumiere droit 255
+3.5 lumiere deux 255
+4.5 ailes
+5.4 ailes
+6.3 yeux cligner 2
+7.2 ailes
+8.1 ailes
+9.0 tourner gauche 45
+10.0 tourner droite 90
+11.0 tourner gauche 45
+12.0 ailes
+12.9 ailes
+13.8 yeux cligner 2
+14.7 lumiere gauche 0
+15.2 lumiere droit 255
+15.7 lumiere gauche 255
+16.2 lumiere droit 0
+16.7 lumiere deux 255
+17.5 tourner droite 60
+18.6 tourner gauche 120
+19.7 tourner droite 60
+20.8 ailes
+21.4 ailes
+22.0 bec bavarder 3
+24.0 ailes
+25.0 tourner gauche 45
+26.0 bec bavarder 3
+28.0 yeux cligner 2
+29.0 tourner droite 90
+30.0 bec bavarder 3
+32.0 ailes
+33.0 tourner gauche 45
+34.0 bec bavarder 3
+36.0 lumiere deux 120
+36.5 lumiere deux 255
+37.0 ailes
+38.0 bec bavarder 4
+40.0 tourner droite 60
+41.2 tourner gauche 60
+42.5 bec bavarder 3
+44.5 ailes
+45.2 ailes
+46.0 bec bavarder 3
+48.0 yeux cligner 3
+49.0 tourner gauche 45
+50.0 tourner droite 45
+51.0 ailes
+52.0 bec bavarder 2
+52.8 ailes
+53.5 ailes
+54.2 tourner gauche 90
+55.5 tourner droite 180
+56.8 tourner gauche 90
+58.0 ailes
+58.6 ailes
+59.4 bec bavarder 2
+60.2 lumiere gauche 255
+60.6 lumiere droit 0
+61.0 lumiere gauche 0
+61.4 lumiere droit 255
+61.8 lumiere deux 255
+62.5 tourner droite 90
+63.8 tourner gauche 180
+65.1 tourner droite 90
+66.5 ailes
+67.2 ailes
+68.0 bec bavarder 3
+69.5 tourner gauche 360
+72.0 ailes
+72.7 ailes
+73.5 yeux cligner 3
+74.5 tourner droite 60
+75.6 tourner gauche 120
+76.7 tourner droite 60
+77.8 ailes
+78.5 ailes
+79.2 bec bavarder 2
+80.5 yeux cligner 2
+82.0 lumiere gauche 0
+82.5 lumiere droit 255
+83.0 lumiere gauche 255
+83.5 lumiere droit 0
+84.0 lumiere gauche 0
+84.5 lumiere droit 255
+85.0 lumiere deux 255
+85.5 tourner gauche 180
+87.2 tourner droite 180
+89.0 ailes
+89.7 ailes
+90.4 ailes
+91.2 yeux cligner 3
+92.2 tourner droite 90
+93.4 tourner gauche 90
+94.6 tourner droite 90
+95.8 tourner gauche 90
+97.0 ailes
+97.7 ailes
+98.5 lumiere deux 80
+99.0 lumiere deux 255
+99.5 lumiere deux 80
+100.0 lumiere deux 255
+101.0 tourner gauche 360
+103.5 ailes
+104.2 ailes
+105.0 bec bavarder 3
+107.0 ailes
+108.0 tourner droite 45
+109.0 bec bavarder 3
+111.0 yeux cligner 2
+112.0 tourner gauche 90
+113.0 bec bavarder 3
+115.0 ailes
+116.0 tourner droite 45
+117.0 bec bavarder 4
+119.0 ailes
+119.7 ailes
+120.5 bec bavarder 3
+122.5 tourner gauche 60
+123.7 tourner droite 60
+125.0 bec bavarder 3
+127.0 yeux cligner 3
+128.0 ailes
+129.0 bec bavarder 3
+131.0 tourner droite 45
+132.0 tourner gauche 45
+133.0 ailes
+133.8 ailes
+135.0 bec bavarder 2
+135.8 ailes
+136.5 ailes
+137.2 tourner gauche 90
+138.5 tourner droite 180
+139.8 tourner gauche 90
+141.0 ailes
+141.7 ailes
+142.5 bec bavarder 2
+143.5 lumiere gauche 255
+143.9 lumiere droit 0
+144.3 lumiere gauche 0
+144.7 lumiere droit 255
+145.1 lumiere deux 255
+146.0 tourner droite 360
+148.5 ailes
+149.2 ailes
+150.0 bec bavarder 3
+151.5 yeux cligner 3
+152.5 tourner gauche 90
+153.8 tourner droite 180
+155.1 tourner gauche 90
+156.5 ailes
+157.2 ailes
+158.0 lumiere gauche 0
+158.4 lumiere droit 255
+158.8 lumiere gauche 255
+159.2 lumiere droit 0
+159.6 lumiere deux 255
+160.5 tourner droite 180
+162.2 tourner gauche 180
+164.0 ailes
+164.7 ailes
+165.5 bec bavarder 3
+167.0 tourner gauche 360
+169.5 ailes
+170.2 ailes
+170.9 ailes
+171.8 bec bavarder 2
+173.0 tourner droite 90
+174.2 tourner gauche 90
+175.5 ailes
+176.2 ailes
+177.0 yeux cligner 3
+178.0 lumiere deux 128
+179.0 ailes
+180.0 fin

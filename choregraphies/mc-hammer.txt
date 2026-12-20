@@ -1,0 +1,186 @@
+﻿# Chorégraphie complète (3 minutes / 180s) - MC Hammer (133 BPM)
+0.0 musique mc_hammer.mp3
+0.0 yeux ouvrir
+0.0 bec fermer
+0.0 lumiere deux 255
+1.8 ailes
+2.7 ailes
+3.6 ailes
+4.5 yeux cligner 2
+5.4 ailes
+6.3 ailes
+7.2 ailes
+8.1 lumiere gauche 0
+8.5 lumiere droit 0
+9.0 lumiere deux 255
+9.5 ailes
+10.0 ailes
+10.8 tourner gauche 45
+11.7 tourner droite 90
+12.6 tourner gauche 45
+13.5 ailes
+14.4 bec bavarder 2
+15.3 ailes
+16.2 yeux cligner 2
+17.1 ailes
+18.0 tourner gauche 60
+19.0 tourner droite 120
+20.0 tourner gauche 120
+21.0 tourner droite 60
+22.0 ailes
+22.5 ailes
+23.0 bec bavarder 2
+24.0 tourner droite 60
+25.0 tourner gauche 120
+26.0 tourner droite 120
+27.0 tourner gauche 60
+28.0 ailes
+28.8 yeux cligner 3
+29.5 lumiere gauche 255
+30.0 lumiere droit 0
+30.5 lumiere gauche 0
+31.0 lumiere droit 255
+31.5 lumiere deux 255
+32.4 tourner gauche 90
+33.6 tourner droite 90
+34.8 ailes
+35.4 bec bavarder 2
+36.0 bec bavarder 4
+38.0 ailes
+39.0 yeux cligner 2
+40.0 bec bavarder 4
+42.0 tourner gauche 45
+43.0 ailes
+44.0 bec bavarder 4
+46.0 tourner droite 90
+47.0 ailes
+48.0 bec bavarder 4
+50.0 tourner gauche 45
+51.0 yeux cligner 3
+52.0 bec bavarder 4
+54.0 lumiere gauche 100
+54.5 lumiere droit 255
+55.0 lumiere gauche 255
+55.5 lumiere droit 100
+56.0 lumiere deux 255
+56.5 ailes
+57.5 bec bavarder 4
+59.5 ailes
+60.5 tourner droite 45
+61.5 bec bavarder 4
+63.5 tourner gauche 45
+64.5 ailes
+65.5 bec bavarder 4
+67.5 yeux cligner 2
+68.5 ailes
+69.5 ailes
+70.5 bec bavarder 2
+72.0 lumiere deux 0
+72.5 ailes
+73.0 lumiere deux 255
+73.5 ailes
+74.0 tourner droite 360
+76.5 ailes
+77.2 ailes
+78.0 bec bavarder 3
+79.5 yeux cligner 2
+80.2 ailes
+81.0 tourner gauche 60
+82.0 tourner droite 120
+83.0 tourner gauche 120
+84.0 tourner droite 60
+85.0 ailes
+85.6 ailes
+86.4 bec bavarder 2
+87.5 tourner droite 75
+88.6 tourner gauche 150
+89.7 tourner droite 150
+90.8 tourner gauche 75
+91.8 ailes
+92.5 yeux cligner 3
+93.5 lumiere gauche 0
+94.0 lumiere droit 255
+94.5 lumiere gauche 255
+95.0 lumiere droit 0
+95.5 lumiere deux 255
+96.5 tourner gauche 90
+97.8 tourner droite 180
+99.1 tourner gauche 90
+100.5 ailes
+101.2 ailes
+102.0 bec bavarder 3
+103.5 tourner droite 45
+104.5 tourner gauche 90
+105.5 tourner droite 45
+106.5 ailes
+107.2 yeux cligner 2
+108.0 bec bavarder 4
+110.0 ailes
+111.0 tourner gauche 45
+112.0 bec bavarder 4
+114.0 ailes
+115.0 tourner droite 90
+116.0 bec bavarder 4
+118.0 tourner gauche 45
+119.0 yeux cligner 3
+120.0 bec bavarder 4
+122.0 ailes
+122.6 ailes
+123.5 bec bavarder 4
+125.5 lumiere deux 50
+126.0 lumiere deux 255
+126.5 lumiere deux 50
+127.0 lumiere deux 255
+128.0 tourner droite 60
+129.2 tourner gauche 60
+130.5 bec bavarder 4
+132.5 ailes
+133.5 bec bavarder 4
+135.5 tourner gauche 45
+136.5 tourner droite 45
+137.5 ailes
+138.5 bec bavarder 4
+140.5 yeux cligner 2
+141.5 ailes
+142.2 ailes
+143.0 bec bavarder 2
+144.0 tourner gauche 360
+146.5 lumiere gauche 255
+146.8 lumiere droit 0
+147.1 lumiere gauche 0
+147.4 lumiere droit 255
+147.7 lumiere deux 255
+148.5 ailes
+149.2 ailes
+150.0 bec bavarder 3
+151.5 yeux cligner 3
+152.2 ailes
+153.0 tourner gauche 60
+154.0 tourner droite 120
+155.0 tourner gauche 120
+156.0 tourner droite 60
+157.0 ailes
+157.6 ailes
+158.4 bec bavarder 2
+159.5 tourner droite 90
+160.8 tourner gauche 180
+162.1 tourner droite 90
+163.5 ailes
+164.2 ailes
+165.0 yeux cligner 3
+166.0 lumiere gauche 0
+166.4 lumiere droit 255
+166.8 lumiere gauche 255
+167.2 lumiere droit 0
+167.6 lumiere deux 255
+168.5 tourner gauche 360
+171.0 ailes
+171.7 ailes
+172.4 ailes
+173.2 bec bavarder 3
+175.0 tourner droite 180
+176.5 tourner gauche 180
+178.0 ailes
+178.8 yeux cligner 2
+179.5 lumiere deux 128
+180.0 fin

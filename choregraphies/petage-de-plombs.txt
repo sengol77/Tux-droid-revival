@@ -1,0 +1,55 @@
+﻿# Chorégraphie : La crise existentielle de Tux
+0.0 yeux ouvrir
+0.0 bec fermer
+0.0 lumiere deux 80
+0.5 dire Hum... Attendez une seconde.
+3.0 tourner gauche 45
+4.0 dire Je suis un manchot en plastique... branché à un poisson en U S B ?
+8.0 yeux cligner 3
+9.0 tourner droite 90
+10.0 dire Et en plus, je n'ai même pas de jambes pour marcher !
+13.5 ailes
+14.2 dire Qui a eu cette idée brillante ? Linus Torvalds ?!
+17.5 lumiere gauche 255
+17.8 lumiere droit 0
+18.1 dire Alerte ! Surchauffe du cerveau électronique !
+20.5 lumiere gauche 0
+20.8 lumiere droit 255
+21.1 lumiere gauche 255
+21.4 lumiere droit 0
+21.7 dire Trop de lignes de code ! Trop de PowerShell !
+24.5 ailes
+25.0 ailes
+25.5 tourner gauche 180
+27.0 dire Libérez les ailes ! Activez le mode disco !
+29.5 lumiere deux 255
+30.0 dire Ounts ! Ounts ! Ounts ! Ounts !
+30.5 ailes
+31.2 ailes
+31.9 tourner droite 360
+34.2 lumiere gauche 255
+34.5 lumiere droit 0
+34.8 lumiere gauche 0
+35.1 lumiere droit 255
+35.4 lumiere deux 255
+35.8 dire Boum ! Boum ! Tchak ! Boum !
+36.3 ailes
+37.0 ailes
+37.8 tourner gauche 360
+40.2 yeux cligner 4
+41.0 dire Je suis le roi de la banquise ! Personne ne peut m'arrêter !
+44.5 tourner droite 180
+46.0 tourner gauche 180
+47.5 ailes
+48.1 ailes
+48.7 ailes
+49.5 lumiere deux 40
+50.0 yeux fermer
+50.5 dire Ouf... J'ai un peu le tournis moi.
+53.5 yeux ouvrir
+54.0 lumiere deux 200
+54.5 tourner droite 45
+55.5 dire Bon... On recommence quand vous voulez !
+58.0 yeux cligner 2
+58.8 ailes
+59.5 fin

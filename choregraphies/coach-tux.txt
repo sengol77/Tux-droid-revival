@@ -1,0 +1,55 @@
+﻿# Chorégraphie : Coach Tux - Le prof de sport tyrannique
+0.0 yeux ouvrir
+0.0 bec fermer
+0.0 lumiere deux 255
+0.5 ailes
+1.0 dire Debout là-dedans ! On pose ce clavier tout de suite !
+4.5 tourner gauche 45
+5.5 dire Qu'est-ce que c'est que cette posture avachie devant l'écran ?!
+9.0 tourner droite 90
+10.0 dire Vous croyez que vous êtes là pour tricoter du code ? Ici c'est l'armée !
+14.0 tourner gauche 45
+14.8 yeux cligner 2
+15.5 dire Allez, on se lève ! Tout de suite ! Plus vite que ça !
+19.0 lumiere gauche 255
+19.3 lumiere droit 0
+19.6 dire On commence par les ailes ! Suivez le rythme !
+22.0 ailes
+22.7 ailes
+23.4 ailes
+24.1 ailes
+24.8 dire Plus haut les bras ! J'ai pas vu un seul muscle bouger !
+28.0 lumiere gauche 0
+28.3 lumiere droit 255
+28.6 lumiere deux 255
+29.0 dire Maintenant, les rotations du bassin ! Comme moi !
+31.5 tourner gauche 180
+33.2 tourner droite 180
+35.0 dire C'est tout ce que vous savez faire ? Ma grand-mère tourne plus vite avec une batterie à plat !
+39.5 ailes
+40.2 dire Au sol ! Vingt pompes ! Et je compte !
+43.0 dire Un !
+44.0 ailes
+45.0 dire Deux !
+46.0 ailes
+47.0 dire Trois !
+48.0 ailes
+49.0 lumiere gauche 255
+49.3 lumiere droit 0
+49.6 dire Ne trichez pas au fond ! Je vous vois avec mes capteurs infrarouges !
+53.5 lumiere deux 255
+54.0 tourner gauche 90
+55.0 tourner droite 180
+56.0 tourner gauche 90
+57.0 dire Allez, on accélère ! Dix-huit ! Dix-neuf ! Vingt !
+60.5 ailes
+61.1 ailes
+61.7 ailes
+63.0 lumiere deux 100
+63.5 yeux cligner 3
+64.5 dire Mouais... C'est pathétique, mais pour un humain, ça passe.
+68.5 lumiere deux 255
+69.0 tourner droite 360
+71.5 dire Allez, vous avez le droit de boire une gorgée d'eau. Repos !
+74.5 ailes
+75.0 fin
