@@ -793,6 +793,15 @@ function updatePlayhead() {
   playhead.style.left = (LABEL_WIDTH + t * pxPerSec) + 'px';
   timeDisplay.textContent = t.toFixed(1) + ' s';
   if (typeof rendreApercu === 'function' && !animationApercu) rendreApercu(t);
+  // Pendant la lecture, la timeline défile pour garder la tête de lecture visible
+  if (isPlaying) {
+    const zone = document.getElementById('timeline-scroll');
+    const x = t * pxPerSec;                         // position dans la partie des pistes
+    const visible = zone.clientWidth - LABEL_WIDTH;  // largeur visible à droite des noms de pistes
+    if (x > zone.scrollLeft + visible - 80 || x < zone.scrollLeft) {
+      zone.scrollLeft = Math.max(0, x - 80);
+    }
+  }
 }
 
 document.getElementById('ruler').addEventListener('click', (e) => {
@@ -893,6 +902,7 @@ function stopPlay() {
   currentTime = 0;
   lastTickTime = 0;
   triggeredIds.clear(); voixJouees.clear();
+  document.getElementById('timeline-scroll').scrollLeft = 0;   // retour au début
   updatePlayhead();
 }
 
