@@ -8,4 +8,10 @@
 L'ancienne installation n'est pas effacée : elle est renommée « ScayTux-ancien-date » dans Documents.
 Vos chorégraphies, sons et voix y sont recopiés automatiquement.
 
+TÉLÉCOMMANDE INFRAROUGE ET BOUTONS DES AILES
+Dans la télécommande, cochez « Écouter la télécommande infrarouge », puis visez Tux.
+Le bouton « Touches infrarouges... » permet de choisir l'action de chaque touche.
+Les réglages sont gardés dans touches-tux.txt (dossier ScayTux-master).
+Ne pas utiliser le bouton de la tête de Tux.
+
 Je ne connais rien ou presque au codage et je ne pourrai aider personne dans ce domaine.

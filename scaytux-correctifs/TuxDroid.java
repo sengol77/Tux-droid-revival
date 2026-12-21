@@ -29,6 +29,20 @@ public class TuxDroid implements Closeable {
         transport.setEventListener(listener);
     }
 
+    /**
+     * Ajout : demande au poisson ce qu'il a recu de Tux (touches, ailes, liaison).
+     * Le poisson ne repond que si on le lui demande ; la reponse arrive au
+     * "listener". Meme message que le pilote d'origine : 01 01 00 00.
+     */
+    public void demanderEtat() throws IOException {
+        write(java.util.Arrays.copyOf(USBDefines.STATUS_REQUEST, USBDefines.PACKET_LENGTH));
+    }
+
+    /** Ajout : redemande au poisson de se relier a Tux (liaison radio coupee). */
+    public void reconnecter() throws IOException {
+        write(Command.Dongle.connect());
+    }
+
     @Override
     public void close() {
         try {

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Écouteur Tux</title>
+<style>
+  :root { --fond:#f4f1ea; --panneau:#fffdf8; --encre:#1f2328; --doux:#5f646b; --ligne:#ddd6c8; --accent:#1f6feb; --vu:#e6f4e8; --vu-bord:#2b8a3e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; background:var(--fond); color:var(--encre); font-size:15px; line-height:1.45; }
+  header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 14px; background:var(--panneau); border-bottom:1px solid var(--ligne); position:sticky; top:0; z-index:2; }
+  h1 { font-size:18px; margin:0 12px 0 0; }
+  h2 { font-size:15px; margin:18px 0 8px; }
+  button { font:inherit; font-size:14px; padding:6px 11px; border:1px solid var(--ligne); background:#fff; border-radius:6px; cursor:pointer; color:var(--encre); }
+  button:hover { border-color:var(--doux); }
+  button:focus-visible, input:focus-visible { outline:3px solid #8bb8f8; outline-offset:1px; }
+  button.principal { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.danger { color:#c92a2a; }
+  main { max-width:1100px; margin:0 auto; padding:14px; }
+  .carte { background:var(--panneau); border:1px solid var(--ligne); border-radius:10px; padding:12px 16px; }
+  #etat { font-size:14px; color:var(--doux); }
+  #etat.ok { color:#2b8a3e; font-weight:600; }
+  #etat.souci { color:#c92a2a; font-weight:600; }
+  ol { margin:0; padding-left:22px; }
+  #dernier { margin-top:12px; display:flex; flex-wrap:wrap; gap:4px 24px; align-items:baseline; min-height:62px; }
+  #d-nom { font-size:26px; font-weight:600; }
+  #d-code { font-family:Consolas,monospace; color:var(--doux); }
+  #compte { margin-left:auto; color:var(--doux); }
+  .grille { display:grid; grid-template-columns:repeat(auto-fill,minmax(165px,1fr)); gap:8px; }
+  .touche { border:1px dashed var(--ligne); border-radius:8px; padding:7px 9px; color:var(--doux); }
+  .touche b { display:block; font-weight:600; }
+  .touche .code { font-family:Consolas,monospace; font-size:13px; }
+  .touche input { display:none; font:inherit; font-size:13px; width:100%; margin-top:5px; padding:3px 6px; border:1px solid var(--ligne); border-radius:5px; background:#fff; color:var(--encre); }
+  .touche.vue { background:var(--vu); border:1px solid var(--vu-bord); color:var(--encre); }
+  .touche.vue input { display:block; }
+  .touche.active { box-shadow:0 0 0 3px var(--accent); }
+  details { margin-top:18px; }
+  summary { cursor:pointer; font-weight:600; }
+  #journal { font-family:Consolas,monospace; font-size:13px; white-space:pre-wrap; max-height:280px; overflow:auto; margin:8px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Écouteur Tux</h1>
+  <button id="b-tux" class="principal">Écouter Tux</button>
+  <span id="etat" role="status">non connecté</span>
+  <span style="flex:1"></span>
+  <button id="b-enr">Enregistrer le relevé (.txt)</button>
+  <button id="b-copier">Copier le relevé</button>
+  <button id="b-effacer" class="danger">Tout effacer</button>
+</header>
+<main>
+  <div class="carte">
+    <ol>
+      <li>Fermez la télécommande et les deux studios. Allumez Tux. Les yeux du poisson peuvent clignoter : c'est normal à ce stade.</li>
+      <li>Cliquez sur <b>Écouter Tux</b>, puis choisissez le poisson dans la liste. Attendez que « à l'écoute » s'affiche en vert (jusqu'à 30 secondes).</li>
+      <li>Visez Tux avec la télécommande infrarouge et appuyez sur chaque touche, une par une. Une case verte = touche reçue.</li>
+      <li>Si le dessin de la touche ne correspond pas au nom affiché, écrivez-le dans la case.</li>
+      <li>Appuyez sur le bouton de chaque aile. <b>Ne touchez pas au bouton de la tête.</b></li>
+      <li>Cliquez sur <b>Enregistrer le relevé</b>.</li>
+    </ol>
+  </div>
+  <div id="dernier" class="carte" aria-live="polite">
+    <span id="d-nom">Rien reçu pour l'instant</span><span id="d-code"></span><span id="compte"></span>
+  </div>
+  <div id="groupes"></div>
+  <details>
+    <summary>Journal détaillé</summary>
+    <div id="journal" class="carte"></div>
+  </details>
+  <p style="color:var(--doux); font-size:14px">Cette page n'envoie que deux messages, tous deux au poisson : « quoi de neuf ? » (01 01 00 00 00) et, si la liaison avec Tux est coupée, « connecte-toi à Tux » (01 00 02 00 00). Elle n'envoie aucun ordre de mouvement et ne touche jamais au firmware.</p>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------
+//  Les seuls messages que cette page a le droit d'envoyer.
+//  (libtuxdriver : tux_usb.c, frame_status_request ; tux_hw_cmd.h)
+// ---------------------------------------------------------------
+const MESSAGES = Object.freeze({
+  question:  Object.freeze([0x01, 0x01, 0x00, 0x00, 0x00]),
+  connexion: Object.freeze([0x01, 0x00, 0x02, 0x00, 0x00]),
+});
+
+// Codes RC5 de Kysoh (libtuxdriver : tux_user_inputs.h)
+const GROUPES = [
+  ["Chiffres", [[0,"K_0","0"],[1,"K_1","1"],[2,"K_2","2"],[3,"K_3","3"],[4,"K_4","4"],[5,"K_5","5"],[6,"K_6","6"],[7,"K_7","7"],[8,"K_8","8"],[9,"K_9","9"],[0x19,"K_STAR","Étoile *"],[0x1A,"K_SHARP","Dièse #"]]],
+  ["Navigation", [[0x22,"K_UP","Haut"],[0x23,"K_DOWN","Bas"],[0x24,"K_LEFT","Gauche"],[0x25,"K_RIGHT","Droite"],[0x26,"K_OK","OK"],[0x3A,"K_MENU","Menu"],[0x12,"K_ESCAPE","Échap"],[0x15,"K_BACKSPACE","Retour arrière"],[0x13,"K_YES","Oui"],[0x14,"K_NO","Non"],[0x3B,"K_MOUSE","Souris"],[0x3C,"K_ALT","Alt"]]],
+  ["Lecture", [[0x35,"K_PLAYPAUSE","Lecture / Pause"],[0x36,"K_STOP","Stop"],[0x37,"K_RECORDING","Enregistrer"],[0x32,"K_FASTREWIND","Retour rapide"],[0x34,"K_FASTFORWARD","Avance rapide"],[0x38,"K_PREVIOUS","Précédent"],[0x39,"K_NEXT","Suivant"]]],
+  ["Marche, volume et chaînes", [[0x0C,"K_STANDBY","Marche / Veille"],[0x0D,"K_MUTE","Muet"],[0x10,"K_VOLUMEPLUS","Volume +"],[0x11,"K_VOLUMEMINUS","Volume −"],[0x20,"K_CHANNELPLUS","Chaîne +"],[0x21,"K_CHANNELMINUS","Chaîne −"]]],
+  ["Téléphone", [[0x16,"K_STARTVOIP","Lancer la téléphonie"],[0x17,"K_RECEIVECALL","Décrocher"],[0x18,"K_HANGUP","Raccrocher"]]],
+  ["Couleurs", [[0x1B,"K_RED","Rouge"],[0x1C,"K_GREEN","Vert"],[0x1D,"K_BLUE","Bleu"],[0x1E,"K_YELLOW","Jaune"]]],
+];
+const AILES = [["aile-gauche","LEFT_WING","Aile gauche",0x01],["aile-droite","RIGHT_WING","Aile droite",0x02]];
+const hex = (n) => n.toString(16).toUpperCase().padStart(2, "0");
+const enHex = (t) => Array.from(t, hex).join(" ");
+
+const FICHES = new Map();   // id -> {id, kysoh, nom, code}
+for (const [, liste] of GROUPES) for (const [c, k, n] of liste) FICHES.set("ir-" + c, { id: "ir-" + c, kysoh: k, nom: n, code: "0x" + hex(c) });
+const NB_IR = FICHES.size;
+for (const [id, k, n, bit] of AILES) FICHES.set(id, { id, kysoh: k, nom: n, code: "C1 bit " + (bit - 1) });
+
+// ---------- Mémoire (le relevé survit à la fermeture de la page) ----------
+const CLE = "ecouteur-tux-v1";
+let vues = {};              // id -> {fois, note, brut}
+let journal = [];
+try { const s = JSON.parse(localStorage.getItem(CLE)); if (s && s.vues) { vues = s.vues; journal = s.journal || []; } } catch (e) {}
+function garder() { try { localStorage.setItem(CLE, JSON.stringify({ vues, journal })); } catch (e) {} }
+
+// ---------- Affichage ----------
+function creerCase(f) {
+  const d = document.createElement("div");
+  d.className = "touche"; d.id = f.id;
+  const b = document.createElement("b"); b.textContent = f.nom;
+  const c = document.createElement("span"); c.className = "code"; c.textContent = f.code;
+  const i = document.createElement("input");
+  i.placeholder = "dessin réel, si différent"; i.setAttribute("aria-label", "Dessin réel de la touche " + f.nom);
+  i.value = (vues[f.id] || {}).note || "";
+  i.addEventListener("input", () => { if (vues[f.id]) { vues[f.id].note = i.value; garder(); } });
+  d.append(b, c, i);
+  return d;
+}
+function creerGroupe(titre, fiches) {
+  const h = document.createElement("h2"); h.textContent = titre;
+  const g = document.createElement("div"); g.className = "grille";
+  g.append(...fiches.map(creerCase));
+  $("groupes").append(h, g);
+  return h;
+}
+function toutDessiner() {
+  $("groupes").textContent = "";
+  creerGroupe("Boutons des ailes", AILES.map(a => FICHES.get(a[0])));
+  for (const [t, l] of GROUPES) creerGroupe(t, l.map(x => FICHES.get("ir-" + x[0])));
+  const inconnus = Object.keys(vues).filter(id => !FICHES.has(id));
+  if (inconnus.length) creerGroupe("Codes absents de la liste de Kysoh", inconnus.map(ficheDe));
+  rafraichir();
+}
+function ficheDe(id) {
+  const c = parseInt(id.slice(3), 10);
+  return FICHES.get(id) || { id, kysoh: "(inconnu)", nom: "Touche inconnue", code: "0x" + hex(c) };
+}
+function rafraichir() {
+  let ir = 0, ailes = 0, autres = 0;
+  for (const id of Object.keys(vues)) {
+    if (!FICHES.has(id)) autres++; else if (id.startsWith("ir-")) ir++; else ailes++;
+    const d = $(id); if (d) d.classList.add("vue");
+  }
+  $("compte").textContent = "Codes de Kysoh reçus : " + ir + " sur " + NB_IR + ". Ailes : " + ailes + " sur 2." + (autres ? " Codes inconnus : " + autres + "." : "");
+  $("journal").textContent = journal.length ? journal.slice(-200).reverse().join("\n") : "Vide.";
+}
+function noter(texte) {
+  journal.push(new Date().toLocaleTimeString("fr-FR") + "  " + texte);
+  if (journal.length > 2000) journal = journal.slice(-2000);
+}
+let minuterieActive = 0;
+function appui(id, trame) {
+  const f = ficheDe(id);
+  const nouvelle = !vues[id];
+  const v = vues[id] || (vues[id] = { fois: 0, note: "" });
+  v.fois++; v.brut = enHex(trame);
+  noter("[" + v.brut + "]  " + f.kysoh + "  " + f.nom);
+  garder();
+  if (nouvelle && !FICHES.has(id)) toutDessiner(); else rafraichir();
+  $("d-nom").textContent = f.nom;
+  $("d-code").textContent = f.code + "  " + f.kysoh + "  trame " + v.brut;
+  document.querySelectorAll(".active").forEach(e => e.classList.remove("active"));
+  $(id).classList.add("active");
+  clearTimeout(minuterieActive);
+  minuterieActive = setTimeout(() => $(id) && $(id).classList.remove("active"), 1200);
+}
+function etat(txt, genre) { $("etat").textContent = txt; $("etat").className = genre || ""; }
+
+// ---------- Décodage : 64 octets = 4 d'en-tête + jusqu'à 15 trames de 4 ----------
+//  octet 1 = liaison radio avec Tux, octet 3 = nombre de trames
+let liaison = -1, dernierPaquet = "", dernierRecu = 0;
+let ailesAvant = 0, irCode = -1, irBascule = -1, irQuand = 0;
+const compteurs = {};
+function remiseAZero() { liaison = -1; dernierPaquet = ""; ailesAvant = 0; irCode = irBascule = -1; irQuand = 0; }
+
+function decoder(o) {
+  dernierRecu = performance.now();
+  if (o.length < 4) return;
+  const p = enHex(o);
+  if (p === dernierPaquet) return;          // même paquet relu : rien de neuf
+  dernierPaquet = p;
+  if (o[1] !== liaison) {
+    liaison = o[1];
+    noter(liaison ? "Liaison avec Tux établie" : "Liaison avec Tux coupée");
+    ailesAvant = 0;
+    rafraichir();
+  }
+  if (o[3] > 15) return;                    // paquet abîmé, comme dans libtuxdriver
+  for (let i = 0; i < o[3] && 8 + i * 4 <= o.length; i++) trame(o.slice(4 + i * 4, 8 + i * 4));
+}
+function trame(t) {
+  compteurs[hex(t[0])] = (compteurs[hex(t[0])] || 0) + 1;
+  if (t[0] === 0xC1) {                      // capteurs : bit 0 = aile gauche, bit 1 = aile droite
+    for (const [id, , , bit] of AILES) if ((t[1] & bit) && !(ailesAvant & bit)) appui(id, t);
+    ailesAvant = t[1];                      // le bit 3 (bouton de la tête) est volontairement ignoré
+  } else if (t[0] === 0xC5) {               // infrarouge : 6 bits de code, bit 6 = bascule RC5
+    const code = t[1] & 0x3F, bascule = (t[1] >> 6) & 1, m = performance.now();
+    const nouvel = code !== irCode || bascule !== irBascule || m - irQuand > 700;
+    irCode = code; irBascule = bascule; irQuand = m;
+    if (nouvel) appui("ir-" + code, t);     // sinon : touche simplement maintenue
+  }
+}
+
+// ---------- Poisson (WebHID) ----------
+let hid = null, rapport = 0;
+const pause = (ms) => new Promise(r => setTimeout(r, ms));
+async function envoyer(nom) {
+  const m = MESSAGES[nom];
+  if (!m) throw new Error("message interdit");
+  const paquet = new Uint8Array(64); paquet.set(m);
+  await hid.sendReport(rapport, paquet);
+}
+const aUneSortie = (d) => (d.collections || []).some(c => c.outputReports && c.outputReports.length);
+
+async function boucle(dev) {
+  const debut = performance.now(); let essais = 0, prochain = debut + 500, erreurs = 0;
+  while (hid === dev) {
+    try {
+      await envoyer("question"); erreurs = 0;
+      const m = performance.now();
+      if (m - Math.max(dernierRecu, debut) > 3000) etat("le poisson ne répond pas : débranchez-le, rebranchez-le, puis réessayez", "souci");
+      else if (liaison > 0) { etat("à l'écoute", "ok"); essais = 0; prochain = m + 500; }
+      else {
+        etat(essais < 3 ? "poisson trouvé, recherche de Tux…" : "Tux ne répond pas : éteignez-le, rallumez-le près du poisson et patientez", essais < 3 ? "" : "souci");
+        if (m > prochain) { essais++; prochain = m + 10000; await envoyer("connexion"); }
+      }
+    } catch (e) {
+      if (hid !== dev) break;
+      if (++erreurs > 10) { await arreter("envoi au poisson impossible : fermez la télécommande et les studios, puis réessayez", "souci"); break; }
+    }
+    await pause(100);                       // même rythme que le pilote de Kysoh
+  }
+}
+async function arreter(txt, genre) {
+  const d = hid; hid = null;
+  if (d) { d.removeEventListener("inputreport", surRapport); try { await d.close(); } catch (e) {} }
+  $("b-tux").textContent = "Écouter Tux";
+  etat(txt || "non connecté", genre);
+}
+function surRapport(e) { decoder(new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)); }
+
+$("b-tux").addEventListener("click", async () => {
+  if (hid) return arreter();
+  if (!("hid" in navigator)) return etat("ouvrez cette page avec Chrome ou Edge", "souci");
+  try {
+    const poisson = (d) => d.vendorId === 0x03eb && d.productId === 0xff07;
+    let liste = (await navigator.hid.getDevices()).filter(poisson);
+    if (!liste.length) liste = await navigator.hid.requestDevice({ filters: [{ vendorId: 0x03eb, productId: 0xff07 }] });
+    if (!liste.length) return etat("aucun poisson choisi", "souci");
+    const dev = liste.find(aUneSortie) || liste[0];
+    if (!dev.opened) await dev.open();
+    rapport = 0;
+    for (const c of dev.collections || []) if (c.outputReports && c.outputReports.length) { rapport = c.outputReports[0].reportId || 0; break; }
+    remiseAZero(); dernierRecu = 0;
+    dev.addEventListener("inputreport", surRapport);
+    hid = dev;
+    $("b-tux").textContent = "Arrêter l'écoute";
+    boucle(dev);
+  } catch (e) {
+    etat("connexion impossible (" + e.message + ") : fermez la télécommande et les studios, puis réessayez", "souci");
+  }
+});
+if ("hid" in navigator) navigator.hid.addEventListener("disconnect", (e) => { if (e.device === hid) arreter("poisson débranché", "souci"); });
+
+// ---------- Relevé ----------
+function releve() {
+  const l = ["RELEVÉ DE L'ÉCOUTEUR TUX", "Date : " + new Date().toLocaleString("fr-FR"), "", "TOUCHES REÇUES", "code        nom Kysoh        nom                    trame        fois  dessin réel"];
+  const ligne = (id) => { const f = ficheDe(id), v = vues[id]; return f.code.padEnd(12) + f.kysoh.padEnd(17) + f.nom.padEnd(23) + (v.brut || "").padEnd(13) + String(v.fois).padEnd(6) + (v.note || ""); };
+  l.push(...Object.keys(vues).sort((a, b) => ficheDe(a).code.localeCompare(ficheDe(b).code)).map(ligne));
+  l.push("", "CODES CONNUS JAMAIS REÇUS");
+  l.push([...FICHES.values()].filter(f => !vues[f.id]).map(f => f.kysoh).join(", ") || "aucun");
+  l.push("", "TRAMES REÇUES PAR TYPE (depuis l'ouverture de la page)", Object.keys(compteurs).sort().map(k => k + " : " + compteurs[k]).join(", ") || "aucune");
+  l.push("", "JOURNAL", ...journal);
+  return l.join("\r\n") + "\r\n";
+}
+$("b-enr").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + releve()], { type: "text/plain;charset=utf-8" }));
+  a.download = "releve-tux.txt"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+$("b-copier").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(releve()); $("b-copier").textContent = "Copié"; }
+  catch (e) { $("b-copier").textContent = "Copie refusée : utilisez Enregistrer"; }
+  setTimeout(() => $("b-copier").textContent = "Copier le relevé", 2500);
+});
+$("b-effacer").addEventListener("click", () => {
+  if (!confirm("Effacer tout le relevé ?")) return;
+  vues = {}; journal = []; garder(); toutDessiner();
+  $("d-nom").textContent = "Rien reçu pour l'instant"; $("d-code").textContent = "";
+});
+toutDessiner();
+</script>
+</body>
+</html>

@@ -104,6 +104,10 @@ La télécommande propose :
 - **Animations** : les 100 animations de ScayTux, danse sur un MP3
 - **Chorégraphies** : bouton « Chorégraphies... »
 
+### Télécommande infrarouge d'origine et boutons des ailes
+
+Cochez **« Écouter la télécommande infrarouge »** dans la télécommande, puis visez Tux : ses 44 touches et les deux boutons des ailes déclenchent des actions (phrase, mouvement, chorégraphie...). Le bouton **« Touches infrarouges... »** permet de choisir l'action de chaque touche ; les réglages sont gardés dans `touches-tux.txt`. Le bouton de la tête n'est pas utilisé. Pour relever les codes des touches sans rien installer, ouvrez `studio/ecouteur-tux.html` avec Chrome ou Edge.
+
 ### Format des chorégraphies
 
 Un fichier texte, une ligne par moment : `temps (secondes)  action  paramètres`. Les lignes commençant par `#` sont des commentaires.

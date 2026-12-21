@@ -151,8 +151,8 @@ $journal.Multiline = $true
 $journal.ReadOnly = $true
 $journal.ScrollBars = 'Vertical'
 $journal.Font = New-Object System.Drawing.Font('Consolas', 10)
-$journal.Location = New-Object System.Drawing.Point(10, 535)
-$journal.Size = New-Object System.Drawing.Size(875, 170)
+$journal.Location = New-Object System.Drawing.Point(10, 580)
+$journal.Size = New-Object System.Drawing.Size(875, 125)
 
 function Ecrire-Journal([string]$texte) {
     $ligne = '[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $texte
@@ -164,6 +164,14 @@ $statut.Font = $policeTitre
 
 # ---------- Lancement d'une commande ScayTux ----------
 function Lancer-Tux([string]$arguments, [string]$description, [bool]$montrerSortie = $false, [scriptblock]$suite = $null) {
+    # Connexion permanente ouverte : l'ordre passe par elle. Relancer Java
+    # couperait la liaison avec Tux en se fermant, et l'écoute avec.
+    if ((Serveur-Actif) -and $arguments -match '^--(flap|eyes|blink|mouth|talk|spin|led|combo)\b') {
+        Ecrire-Journal ($description + '.')
+        Envoyer-Tux $arguments
+        if ($suite) { & $suite }
+        return
+    }
     if ($script:Processus -and -not $script:Processus.HasExited) {
         Ecrire-Journal 'Tux est encore occupé, patientez un instant...'
         return
@@ -575,6 +583,8 @@ function Lancer-TuxLibre([string]$arguments) {
 # les ordres partent instantanément au lieu de relancer Java à chaque fois.
 $script:Serveur = $null
 $script:ServeurEntree = $null
+$script:ServeurSortie = $null
+$script:LectureServeur = $null      # ligne attendue de ServeurTux (touches reçues)
 
 function Serveur-Actif {
     return ($script:Serveur -and -not $script:Serveur.HasExited -and $script:ServeurEntree)
@@ -590,12 +600,17 @@ function Demarrer-Serveur {
         $info.WorkingDirectory = $Dossier
         $info.UseShellExecute = $false
         $info.RedirectStandardInput = $true
+        $info.RedirectStandardOutput = $true
         $info.CreateNoWindow = $true
         $script:Serveur = [System.Diagnostics.Process]::Start($info)
         $script:ServeurEntree = $script:Serveur.StandardInput
         $script:ServeurEntree.AutoFlush = $true
+        $script:ServeurSortie = $script:Serveur.StandardOutput
+        $script:LectureServeur = $script:ServeurSortie.ReadLineAsync()
+        $minuteurEcoute.Start()
         Start-Sleep -Milliseconds 2500     # le temps de se connecter au poisson
-        if ($script:Serveur.HasExited) { $script:Serveur = $null; $script:ServeurEntree = $null; return $false }
+        if ($script:Serveur.HasExited) { $script:Serveur = $null; $script:ServeurEntree = $null; $script:LectureServeur = $null; return $false }
+        if ($caseEcoute.Checked) { Demander-Ecoute }
         return $true
     } catch {
         $script:Serveur = $null; $script:ServeurEntree = $null
@@ -604,6 +619,7 @@ function Demarrer-Serveur {
 }
 
 function Arreter-Serveur {
+    $script:LectureServeur = $null
     try { if (Serveur-Actif) { $script:ServeurEntree.WriteLine('quit') } } catch {}
     try { if ($script:Serveur -and -not $script:Serveur.WaitForExit(2000)) { $script:Serveur.Kill() } } catch {}
     $script:Serveur = $null; $script:ServeurEntree = $null
@@ -722,11 +738,11 @@ function Lire-Nombre([string]$s) {
     return [double]::Parse($s.Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture)
 }
 
-function Analyser-Choreo {
+function Analyser-Choreo([string]$texteChoreo) {
     $liste = New-Object System.Collections.ArrayList
     $n = 0
     $numVoix = 0
-    foreach ($ligne in ($editeur.Text -split "`r?`n")) {
+    foreach ($ligne in ($texteChoreo -split "`r?`n")) {
         $n++
         $l = $ligne.Trim()
         if ($l -eq '' -or $l.StartsWith('#')) { continue }
@@ -891,12 +907,13 @@ function Nouveau-BoutonChoreo([string]$texte, [int]$x, [int]$y, [int]$largeur, [
     $fenChoreo.Controls.Add($b)
 }
 
-Nouveau-BoutonChoreo '▶  Jouer' 10 490 135 {
+# Joue un texte de chorégraphie ; les sons sont cherchés dans $dossierSons.
+function Jouer-Choreo([string]$texteChoreo, [string]$dossierSons) {
     Arreter-Choreo
-    $journalChoreo.Clear()
     if (-not $script:Java -or -not (Test-Path $Jar)) { Ecrire-Choreo 'ERREUR : Java ou ScayTux.jar introuvable.'; return }
+    $dossierAvant = $script:DossierChoreo
     $fenChoreo.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
-    try { $script:Evenements = @(Analyser-Choreo) } finally { $fenChoreo.Cursor = [System.Windows.Forms.Cursors]::Default }
+    try { $script:DossierChoreo = $dossierSons; $script:Evenements = @(Analyser-Choreo $texteChoreo) } finally { $script:DossierChoreo = $dossierAvant; $fenChoreo.Cursor = [System.Windows.Forms.Cursors]::Default }
     if ($script:Evenements.Count -eq 0) { Ecrire-Choreo 'Rien à jouer.'; return }
     if (Demarrer-Serveur) {
         Ecrire-Choreo 'Connexion permanente avec Tux établie : les mouvements partent sans délai.'
@@ -910,6 +927,7 @@ Nouveau-BoutonChoreo '▶  Jouer' 10 490 135 {
     $script:Chrono.Start()
     $minuteurChoreo.Start()
 }
+Nouveau-BoutonChoreo '▶  Jouer' 10 490 135 { $journalChoreo.Clear(); Jouer-Choreo $editeur.Text $script:DossierChoreo }
 Nouveau-BoutonChoreo '■  Arrêter' 150 490 135 { Arreter-Choreo; Ecrire-Choreo 'Arrêté.' }
 Nouveau-BoutonChoreo 'Insérer une musique...' 290 490 280 {
     $dlg = New-Object System.Windows.Forms.OpenFileDialog
@@ -1333,6 +1351,381 @@ $minuteurVoix.Add_Tick({
     }
 })
 
+# ============================================================
+#  Télécommande infrarouge d'origine et boutons des ailes
+#  ServeurTux interroge le poisson et écrit une ligne par touche reçue.
+#  Les réglages sont gardés dans touches-tux.txt, à côté de ce fichier.
+#  Le bouton de la tête n'est jamais utilisé.
+# ============================================================
+$FichierTouches = Join-Path $Dossier 'touches-tux.txt'
+
+# Codes relevés sur la vraie télécommande (identiques à ceux de libtuxdriver)
+$script:TouchesIR = New-Object System.Collections.ArrayList
+$script:ReglagesIR = @{}
+function Declarer-Touche([string]$id, [int]$code, [string]$nom, [string]$action = 'rien', [string]$param = '') {
+    [void]$script:TouchesIR.Add(@{ Id = $id; Code = $code; Nom = $nom; Action0 = $action; Param0 = $param })
+}
+Declarer-Touche 'AILE_GAUCHE' -1 'Aile gauche' 'dire' 'Hé, ça chatouille !'
+Declarer-Touche 'AILE_DROITE' -2 'Aile droite' 'dire' 'Hi hi hi, encore !'
+Declarer-Touche 'K_OK' 0x26 'OK' 'dire' 'Bonjour, je suis Tux !'
+Declarer-Touche 'K_UP' 0x22 'Haut' 'ailes'
+Declarer-Touche 'K_DOWN' 0x23 'Bas' 'yeux' 'cligner 3'
+Declarer-Touche 'K_LEFT' 0x24 'Gauche' 'tourner' 'gauche 90'
+Declarer-Touche 'K_RIGHT' 0x25 'Droite' 'tourner' 'droite 90'
+Declarer-Touche 'K_1' 0x01 '1' 'choregraphie' 'choregraphies\bonjour.txt'
+Declarer-Touche 'K_2' 0x02 '2' 'choregraphie' 'choregraphies\danse-de-noel.txt'
+Declarer-Touche 'K_3' 0x03 '3' 'choregraphie' 'choregraphies\noel.txt'
+Declarer-Touche 'K_4' 0x04 '4' 'choregraphie' 'choregraphies\reveil.txt'
+Declarer-Touche 'K_5' 0x05 '5' 'choregraphie' 'choregraphies\sieste.txt'
+Declarer-Touche 'K_6' 0x06 '6' 'choregraphie' 'choregraphies\surprise.txt'
+Declarer-Touche 'K_7' 0x07 '7' 'choregraphie' 'choregraphies\au-revoir.txt'
+Declarer-Touche 'K_8' 0x08 '8'
+Declarer-Touche 'K_9' 0x09 '9'
+Declarer-Touche 'K_0' 0x00 '0'
+Declarer-Touche 'K_STAR' 0x19 'Étoile *'
+Declarer-Touche 'K_SHARP' 0x1A 'Dièse #'
+Declarer-Touche 'K_STOP' 0x36 'Stop' 'arreter'
+Declarer-Touche 'K_PLAYPAUSE' 0x35 'Lecture / Pause'
+Declarer-Touche 'K_RECORDING' 0x37 'Enregistrer'
+Declarer-Touche 'K_FASTREWIND' 0x32 'Retour rapide'
+Declarer-Touche 'K_FASTFORWARD' 0x34 'Avance rapide'
+Declarer-Touche 'K_PREVIOUS' 0x38 'Précédent'
+Declarer-Touche 'K_NEXT' 0x39 'Suivant'
+Declarer-Touche 'K_RED' 0x1B 'Rouge' 'lumiere' 'deux 0'
+Declarer-Touche 'K_GREEN' 0x1C 'Vert' 'lumiere' 'deux 255'
+Declarer-Touche 'K_BLUE' 0x1D 'Bleu'
+Declarer-Touche 'K_YELLOW' 0x1E 'Jaune'
+Declarer-Touche 'K_STANDBY' 0x0C 'Marche / Veille'
+Declarer-Touche 'K_MUTE' 0x0D 'Muet'
+Declarer-Touche 'K_VOLUMEPLUS' 0x10 'Volume +'
+Declarer-Touche 'K_VOLUMEMINUS' 0x11 'Volume -'
+Declarer-Touche 'K_CHANNELPLUS' 0x20 'Chaîne +'
+Declarer-Touche 'K_CHANNELMINUS' 0x21 'Chaîne -'
+Declarer-Touche 'K_MENU' 0x3A 'Menu'
+Declarer-Touche 'K_ESCAPE' 0x12 'Échap'
+Declarer-Touche 'K_BACKSPACE' 0x15 'Retour arrière'
+Declarer-Touche 'K_YES' 0x13 'Oui'
+Declarer-Touche 'K_NO' 0x14 'Non'
+Declarer-Touche 'K_MOUSE' 0x3B 'Souris'
+Declarer-Touche 'K_ALT' 0x3C 'Alt'
+Declarer-Touche 'K_STARTVOIP' 0x16 'Lancer la téléphonie'
+Declarer-Touche 'K_RECEIVECALL' 0x17 'Décrocher'
+Declarer-Touche 'K_HANGUP' 0x18 'Raccrocher'
+
+$script:ActionsIR = @(
+    @{ Cle = 'rien';         Nom = 'Rien';                       Param = '';                         Aide = 'La touche ne fait rien.' }
+    @{ Cle = 'dire';         Nom = 'Dire une phrase';            Param = 'Bonjour !';                Aide = 'Écrivez la phrase que Tux doit dire.' }
+    @{ Cle = 'choregraphie'; Nom = 'Jouer une chorégraphie';     Param = 'choregraphies\bonjour.txt'; Aide = 'Cliquez sur « Parcourir... » pour choisir le fichier .txt.' }
+    @{ Cle = 'ailes';        Nom = 'Battre des ailes';           Param = '';                         Aide = 'Rien à préciser.' }
+    @{ Cle = 'tourner';      Nom = 'Tourner';                    Param = 'gauche 90';                Aide = 'gauche ou droite, puis l''angle. Exemple : droite 180' }
+    @{ Cle = 'yeux';         Nom = 'Yeux';                       Param = 'cligner 3';                Aide = 'ouvrir, fermer, ou cligner et un nombre. Exemple : cligner 3' }
+    @{ Cle = 'bec';          Nom = 'Bec';                        Param = 'bavarder 4';               Aide = 'ouvrir, fermer, ou bavarder et un nombre. Exemple : bavarder 4' }
+    @{ Cle = 'lumiere';      Nom = 'Lumière des yeux';           Param = 'deux 255';                 Aide = 'gauche, droit ou deux, puis l''intensité : 0 = éteint, 255 = maximum.' }
+    @{ Cle = 'animation';    Nom = 'Animation ScayTux';          Param = '1';                        Aide = 'Le numéro de l''animation, de 1 à 100.' }
+    @{ Cle = 'arreter';      Nom = 'Tout arrêter';               Param = '';                         Aide = 'Arrête la chorégraphie, la musique et la voix.' }
+)
+function Trouver-ActionIR([string]$cle) {
+    foreach ($a in $script:ActionsIR) { if ($a.Cle -eq $cle) { return $a } }
+    return $null
+}
+
+function Reglages-DepartIR {
+    foreach ($t in $script:TouchesIR) { $script:ReglagesIR[$t.Id] = @{ Action = $t.Action0; Param = $t.Param0 } }
+}
+$script:EcouteVoulue = $false
+function Lire-ReglagesIR {
+    Reglages-DepartIR
+    if (-not (Test-Path $FichierTouches)) { return }
+    try {
+        foreach ($ligne in [IO.File]::ReadAllLines($FichierTouches, [Text.Encoding]::UTF8)) {
+            $l = $ligne.Trim()
+            $i = $l.IndexOf('=')
+            if ($l.StartsWith('#') -or $i -lt 1) { continue }
+            $id = $l.Substring(0, $i).Trim()
+            $valeur = $l.Substring($i + 1).Trim()
+            if ($id -eq 'ECOUTE') { $script:EcouteVoulue = ($valeur -eq 'oui'); continue }
+            $m = $valeur -split '\s+', 2
+            if ($script:ReglagesIR.ContainsKey($id) -and (Trouver-ActionIR $m[0])) {
+                $p = ''; if ($m.Count -ge 2) { $p = $m[1] }
+                $script:ReglagesIR[$id] = @{ Action = $m[0]; Param = $p }
+            }
+        }
+    } catch { Ecrire-Journal ('Réglages des touches illisibles : ' + $_.Exception.Message) }
+}
+function Ecrire-ReglagesIR {
+    $lignes = New-Object System.Collections.ArrayList
+    [void]$lignes.Add('# Touches de la télécommande infrarouge de Tux : touche = action paramètres')
+    $oui = 'non'; if ($script:EcouteVoulue) { $oui = 'oui' }
+    [void]$lignes.Add('ECOUTE = ' + $oui)
+    foreach ($t in $script:TouchesIR) {
+        $r = $script:ReglagesIR[$t.Id]
+        [void]$lignes.Add(($t.Id + ' = ' + $r.Action + ' ' + $r.Param).Trim())
+    }
+    try { [IO.File]::WriteAllLines($FichierTouches, [string[]]$lignes.ToArray(), (New-Object Text.UTF8Encoding($true))) }
+    catch { Ecrire-Journal ('Réglages des touches non enregistrés : ' + $_.Exception.Message) }
+}
+
+# ---------- Faire l'action d'une touche ----------
+$script:LecteurIR = $null
+function Dire-IR([string]$phrase) {
+    if (-not $phrase) { return }
+    if (-not $script:Voix) { Ecrire-Journal 'Voix de Windows indisponible.'; return }
+    $f = Join-Path $env:TEMP 'tux_touche.wav'
+    Fabriquer-Voix $phrase $f 0.2
+    if ($script:LecteurIR) { $script:LecteurIR.Stop() }
+    $script:LecteurIR = New-Object System.Media.SoundPlayer($f)
+    $script:LecteurIR.Load()
+    $script:LecteurIR.Play()
+    [void](Action-Studio 'dire' $phrase)
+}
+function Executer-ActionIR([string]$action, [string]$param) {
+    try {
+        switch ($action) {
+            'rien' { }
+            'dire' { Dire-IR $param }
+            'choregraphie' {
+                $f = $param.Trim('"')
+                if (-not [IO.Path]::IsPathRooted($f)) { $f = Join-Path $Dossier $f }
+                if (-not (Test-Path $f)) { Ecrire-Journal ('Chorégraphie introuvable : ' + $f); return }
+                $journalChoreo.Clear()
+                Jouer-Choreo ([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8)) (Split-Path -Parent $f)
+            }
+            'arreter' {
+                Arreter-Choreo
+                if ($script:LecteurIR) { $script:LecteurIR.Stop() }
+                if ($script:Lecteur) { $script:Lecteur.Stop() }
+            }
+            default { [void](Action-Studio $action $param) }
+        }
+    } catch { Ecrire-Journal ('ERREUR : ' + $_.Exception.Message) }
+}
+
+# ---------- Lignes reçues de ServeurTux ----------
+$script:EcouteConfirmee = $false
+$script:EcouteDemandee = $null
+function Touche-Recue($t) {
+    if (-not $t) { return }
+    $etiqEcoute.Text = 'Reçu : ' + $t.Nom
+    if ($fenTouches.Visible) { Choisir-LigneIR $t.Id; return }     # fenêtre de réglage : on montre la touche, sans agir
+    $r = $script:ReglagesIR[$t.Id]
+    $a = Trouver-ActionIR $r.Action
+    Ecrire-Journal (('Touche ' + $t.Nom + ' : ' + $a.Nom + ' ' + $r.Param).Trim())
+    Executer-ActionIR $r.Action $r.Param
+}
+function Traiter-LigneServeur([string]$l) {
+    if ($l -eq 'ECOUTE on') { $script:EcouteConfirmee = $true; return }
+    if ($l.StartsWith('ERREUR')) { Ecrire-Journal ('ServeurTux : ' + $l); return }
+    if (-not $caseEcoute.Checked) { return }
+    if ($l -eq 'LIAISON 1') { $etiqEcoute.Text = 'Tux est à l''écoute'; return }
+    if ($l -eq 'LIAISON 0') { $etiqEcoute.Text = 'Recherche de Tux...'; return }
+    $code = $null
+    if ($l -eq 'AILE gauche') { $code = -1 }
+    elseif ($l -eq 'AILE droite') { $code = -2 }
+    elseif ($l -match '^TOUCHE (\d+)$') { $code = [int]$Matches[1] }
+    if ($null -eq $code) { return }
+    foreach ($t in $script:TouchesIR) { if ($t.Code -eq $code) { Touche-Recue $t; return } }
+    Ecrire-Journal ('Touche inconnue, code ' + $code)
+}
+$minuteurEcoute = New-Object System.Windows.Forms.Timer
+$minuteurEcoute.Interval = 50
+$minuteurEcoute.Add_Tick({
+    while ($script:LectureServeur -and $script:LectureServeur.IsCompleted) {
+        $l = $null
+        try { $l = $script:LectureServeur.Result } catch {}
+        if ($null -eq $l) {
+            # ServeurTux s'est arrêté
+            $script:LectureServeur = $null
+            if ($caseEcoute.Checked) {
+                Ecrire-Journal 'La connexion permanente s''est arrêtée. Vérifiez le poisson, puis recochez la case d''écoute.'
+                Cocher-Ecoute $false
+            }
+            return
+        }
+        $script:LectureServeur = $script:ServeurSortie.ReadLineAsync()
+        Traiter-LigneServeur $l
+    }
+    if ($caseEcoute.Checked -and $script:EcouteDemandee -and -not $script:EcouteConfirmee -and
+        ((Get-Date) - $script:EcouteDemandee).TotalSeconds -gt 4) {
+        $script:EcouteDemandee = $null
+        $etiqEcoute.Text = 'Écoute indisponible'
+        Ecrire-Journal 'Cette version de ScayTux ne sait pas écouter Tux : relancez « Installer Tux.bat ».'
+    }
+})
+
+function Demander-Ecoute {
+    $script:EcouteConfirmee = $false
+    $script:EcouteDemandee = Get-Date
+    $etiqEcoute.Text = 'Recherche de Tux...'
+    try { $script:ServeurEntree.WriteLine('--ecoute on') } catch {}
+}
+$script:CocheAuto = $false
+function Cocher-Ecoute([bool]$oui) {
+    # change la case sans que cela compte comme un choix de l'utilisateur
+    $script:CocheAuto = $true
+    $caseEcoute.Checked = $oui
+    $script:CocheAuto = $false
+    if (-not $oui) { $etiqEcoute.Text = 'Écoute arrêtée' }
+}
+function Activer-Ecoute([bool]$oui) {
+    if ($oui) {
+        $minuteurVoix.Start()        # fait aussi partir les actions différées
+        $etiqEcoute.Text = 'Connexion...'
+        $etiqEcoute.Refresh()
+        if (Serveur-Actif) { Demander-Ecoute }
+        elseif (-not (Demarrer-Serveur)) {
+            Ecrire-Journal 'Écoute impossible : le poisson est-il branché ?'
+            Cocher-Ecoute $false
+        }
+    } else {
+        $etiqEcoute.Text = 'Écoute arrêtée'
+        if ($minuteurChoreo.Enabled) { Envoyer-Tux '--ecoute off' }    # ne pas couper une chorégraphie
+        else { Arreter-Serveur }
+    }
+}
+
+# ---------- Fenêtre de réglage ----------
+$fenTouches = New-Object System.Windows.Forms.Form
+$fenTouches.Text = 'Tux Droid - Touches de la télécommande infrarouge'
+$fenTouches.ClientSize = New-Object System.Drawing.Size(780, 640)
+$fenTouches.StartPosition = 'CenterScreen'
+$fenTouches.FormBorderStyle = 'FixedSingle'
+$fenTouches.MaximizeBox = $false
+$fenTouches.Font = $police
+$fenTouches.Controls.Add((Nouvelle-Etiquette 'Choisissez une touche dans la liste, ou appuyez dessus sur la télécommande de Tux.' 10 10))
+
+$listeIR = New-Object System.Windows.Forms.ListView
+$listeIR.View = 'Details'
+$listeIR.FullRowSelect = $true
+$listeIR.MultiSelect = $false
+$listeIR.HideSelection = $false
+$listeIR.HeaderStyle = 'Nonclickable'
+$listeIR.Location = New-Object System.Drawing.Point(10, 40)
+$listeIR.Size = New-Object System.Drawing.Size(760, 400)
+[void]$listeIR.Columns.Add('Touche', 180)
+[void]$listeIR.Columns.Add('Action', 210)
+[void]$listeIR.Columns.Add('Détail', 340)
+$fenTouches.Controls.Add($listeIR)
+
+$etiqToucheIR = Nouvelle-Etiquette '' 10 455
+$etiqToucheIR.Font = $policeTitre
+$choixIR = New-Object System.Windows.Forms.ComboBox
+$choixIR.DropDownStyle = 'DropDownList'
+$choixIR.Location = New-Object System.Drawing.Point(10, 485)
+$choixIR.Size = New-Object System.Drawing.Size(230, 30)
+foreach ($a in $script:ActionsIR) { [void]$choixIR.Items.Add($a.Nom) }
+$texteIR = New-Object System.Windows.Forms.TextBox
+$texteIR.Location = New-Object System.Drawing.Point(250, 485)
+$texteIR.Size = New-Object System.Drawing.Size(385, 30)
+$aideIR = Nouvelle-Etiquette '' 10 522
+$boutonFichierIR = Nouveau-Bouton 'Parcourir...' 645 478 125 {
+    $dlg = New-Object System.Windows.Forms.OpenFileDialog
+    $dlg.Filter = 'Chorégraphie Tux (*.txt)|*.txt'
+    $dlg.InitialDirectory = Join-Path $Dossier 'choregraphies'
+    if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        $f = $dlg.FileName
+        $base = $Dossier.TrimEnd('\') + '\'
+        if ($f.StartsWith($base, [StringComparison]::OrdinalIgnoreCase)) { $f = $f.Substring($base.Length) }
+        $texteIR.Text = $f
+    }
+}
+$fenTouches.Controls.Add($etiqToucheIR)
+$fenTouches.Controls.Add($choixIR)
+$fenTouches.Controls.Add($texteIR)
+$fenTouches.Controls.Add($aideIR)
+$fenTouches.Controls.Add($boutonFichierIR)
+
+$script:IdIR = $null          # touche en cours de réglage
+$script:RemplissageIR = $false
+function Ligne-IR([string]$id) {
+    for ($i = 0; $i -lt $script:TouchesIR.Count; $i++) { if ($script:TouchesIR[$i].Id -eq $id) { return $listeIR.Items[$i] } }
+}
+function Montrer-LigneIR([string]$id) {
+    $r = $script:ReglagesIR[$id]
+    $ligne = Ligne-IR $id
+    $ligne.SubItems[1].Text = (Trouver-ActionIR $r.Action).Nom
+    $ligne.SubItems[2].Text = $r.Param
+}
+function Montrer-AideIR {
+    $a = Trouver-ActionIR $script:ReglagesIR[$script:IdIR].Action
+    $aideIR.Text = $a.Aide
+    $texteIR.Enabled = ($a.Param -ne '')
+    $boutonFichierIR.Visible = ($a.Cle -eq 'choregraphie')
+}
+function Editer-LigneIR([string]$id) {
+    $script:IdIR = $id
+    $r = $script:ReglagesIR[$id]
+    $script:RemplissageIR = $true
+    foreach ($t in $script:TouchesIR) { if ($t.Id -eq $id) { $etiqToucheIR.Text = 'Touche : ' + $t.Nom } }
+    for ($i = 0; $i -lt $script:ActionsIR.Count; $i++) { if ($script:ActionsIR[$i].Cle -eq $r.Action) { $choixIR.SelectedIndex = $i } }
+    $texteIR.Text = $r.Param
+    $script:RemplissageIR = $false
+    Montrer-AideIR
+}
+function Choisir-LigneIR([string]$id) {
+    $ligne = Ligne-IR $id
+    $ligne.Selected = $true
+    $ligne.EnsureVisible()
+    Editer-LigneIR $id
+}
+$listeIR.Add_SelectedIndexChanged({
+    if ($listeIR.SelectedIndices.Count -gt 0) { Editer-LigneIR $script:TouchesIR[$listeIR.SelectedIndices[0]].Id }
+})
+$choixIR.Add_SelectedIndexChanged({
+    if ($script:RemplissageIR -or -not $script:IdIR) { return }
+    $a = $script:ActionsIR[$choixIR.SelectedIndex]
+    $script:ReglagesIR[$script:IdIR] = @{ Action = $a.Cle; Param = $a.Param }
+    $script:RemplissageIR = $true
+    $texteIR.Text = $a.Param
+    $script:RemplissageIR = $false
+    Montrer-LigneIR $script:IdIR
+    Montrer-AideIR
+})
+$texteIR.Add_TextChanged({
+    if ($script:RemplissageIR -or -not $script:IdIR) { return }
+    $script:ReglagesIR[$script:IdIR].Param = $texteIR.Text.Trim()
+    Montrer-LigneIR $script:IdIR
+})
+$fenTouches.Controls.Add((Nouveau-Bouton 'Essayer' 10 580 150 {
+    if ($script:IdIR) { $r = $script:ReglagesIR[$script:IdIR]; Executer-ActionIR $r.Action $r.Param }
+}))
+$fenTouches.Controls.Add((Nouveau-Bouton 'Remettre les réglages de départ' 170 580 290 {
+    $rep = [System.Windows.Forms.MessageBox]::Show('Remplacer tous vos réglages de touches par ceux de départ ?', 'Tux Droid', 'YesNo', 'Question')
+    if ($rep -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+    Reglages-DepartIR
+    foreach ($t in $script:TouchesIR) { Montrer-LigneIR $t.Id }
+    if ($script:IdIR) { Editer-LigneIR $script:IdIR }
+}))
+$fenTouches.Controls.Add((Nouveau-Bouton 'Enregistrer et fermer' 560 580 210 { $fenTouches.Close() }))
+$fenTouches.Add_FormClosing({ Ecrire-ReglagesIR })
+
+Lire-ReglagesIR
+foreach ($t in $script:TouchesIR) {
+    $ligne = New-Object System.Windows.Forms.ListViewItem($t.Nom)
+    [void]$ligne.SubItems.Add('')
+    [void]$ligne.SubItems.Add('')
+    [void]$listeIR.Items.Add($ligne)
+    Montrer-LigneIR $t.Id
+}
+Editer-LigneIR 'K_OK'
+
+# ---------- Dans la fenêtre principale ----------
+$caseEcoute = New-Object System.Windows.Forms.CheckBox
+$caseEcoute.Text = 'Écouter la télécommande infrarouge'
+$caseEcoute.AutoSize = $true
+$caseEcoute.Font = $police
+$caseEcoute.Location = New-Object System.Drawing.Point(280, 537)
+$caseEcoute.Add_CheckedChanged({
+    if ($script:CocheAuto) { return }
+    $script:EcouteVoulue = $caseEcoute.Checked
+    Ecrire-ReglagesIR
+    Activer-Ecoute $caseEcoute.Checked
+})
+$etiqEcoute = Nouvelle-Etiquette 'Écoute arrêtée' 600 538
+$etiqEcoute.Font = $policeTitre
+$fenetre.Controls.Add((Nouveau-Bouton 'Touches infrarouges...' 10 528 255 { [void]$fenTouches.ShowDialog() }))
+$fenetre.Controls.Add($caseEcoute)
+$fenetre.Controls.Add($etiqEcoute)
+
 # ---------- Messages de démarrage ----------
 Ecrire-Journal 'Bienvenue ! Allumez Tux et attendez que les yeux du poisson soient fixes.'
 if ($script:Java) { Ecrire-Journal ('Java trouvé : ' + $script:Java) }
@@ -1346,11 +1739,12 @@ $fenetre.Add_FormClosing({
     $minuteur.Stop()
     Activer-Eveil $false
     $minuteurVoix.Stop()
+    $minuteurEcoute.Stop()
     try { if ($script:Ecoute) { $script:Ecoute.Stop(); $script:Ecoute.Close() } } catch {}
     Arreter-Serveur
     if ($script:Voix) { $script:Voix.Dispose() }
 })
 
-$fenetre.Add_Shown({ if ($caseEveil.Checked) { Activer-Eveil $true }; Demarrer-ServiceVoix })
+$fenetre.Add_Shown({ if ($caseEveil.Checked) { Activer-Eveil $true }; Demarrer-ServiceVoix; if ($script:EcouteVoulue) { Cocher-Ecoute $true; Activer-Ecoute $true } })
 [void]$fenetre.ShowDialog()
 try { if ($script:VerrouPris) { $script:Verrou.ReleaseMutex() }; $script:Verrou.Dispose() } catch {}
